@@ -46,6 +46,7 @@ export interface Expense {
   paidBy: UserId;
   splitPct: number; // % suportada pelo pagador (50 = a meias)
   file?: string; // nome do ficheiro em data/uploads
+  supplierNif?: string; // NIF do emitente (lido do QR da fatura)
   source: "manual" | "ia";
   createdAt: string;
 }

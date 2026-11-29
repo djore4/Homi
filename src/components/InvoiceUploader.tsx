@@ -4,6 +4,7 @@ import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import { scanInvoice } from "@/lib/invoiceScan";
+import { db } from "@/lib/db";
 import { Icon } from "./Icons";
 
 const MAX_PDF = 20 * 1024 * 1024;
@@ -43,11 +44,20 @@ export function InvoiceUploader() {
       if (upErr) throw upErr;
       setStep("A ler a fatura…");
       const scan = await scanInvoice(file, isPdf);
+      // fornecedor já conhecido (mesmo NIF): reaproveita descrição, categoria e divisão
+      const known = scan?.supplierNif ? await db.lastBySupplierNif(scan.supplierNif).catch(() => null) : null;
       const q = new URLSearchParams({ file: name });
-      if (scan?.amount) q.set("amount", scan.amount);
-      if (scan?.date) q.set("date", scan.date);
-      if (scan?.supplierNif) q.set("nif", scan.supplierNif);
-      q.set("scan", scan ? "1" : "0");
+      const put = (k: string, v?: string | number) => v !== undefined && v !== "" && q.set(k, String(v));
+      put("amount", scan?.amount);
+      put("date", scan?.date);
+      put("nif", scan?.supplierNif);
+      put("description", known?.description ?? scan?.supplier);
+      put("category", known?.category ?? scan?.category);
+      if (known) {
+        put("paidBy", known.paidBy);
+        put("split", known.splitPct);
+      }
+      q.set("scan", scan ? (known ? "known" : "1") : "0");
       router.push(`/despesas/nova/?${q}`);
     } catch (e) {
       console.error(e);
