@@ -4,6 +4,7 @@ import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import { scanInvoice } from "@/lib/invoiceScan";
+import { mergeScans, readInvoiceAI } from "@/lib/invoiceAI";
 import { db } from "@/lib/db";
 import { Icon } from "./Icons";
 
@@ -43,7 +44,8 @@ export function InvoiceUploader() {
         .upload(name, body, { contentType: isPdf ? "application/pdf" : "image/jpeg" });
       if (upErr) throw upErr;
       setStep("A ler a fatura…");
-      const scan = await scanInvoice(file, isPdf);
+      const [local, ai] = await Promise.all([scanInvoice(file, isPdf), readInvoiceAI(name)]);
+      const scan = mergeScans(local, ai);
       // fornecedor já conhecido (mesmo NIF): reaproveita descrição, categoria e divisão
       const known = scan?.supplierNif ? await db.lastBySupplierNif(scan.supplierNif).catch(() => null) : null;
       const q = new URLSearchParams({ file: name });
