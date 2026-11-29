@@ -2,6 +2,8 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { canInvest } from "@/lib/invest";
+import { useHousehold } from "./AppShell";
 import { Icon, Logo, type IconName } from "./Icons";
 
 const ITEMS: { href: string; label: string; icon: IconName }[] = [
@@ -9,8 +11,11 @@ const ITEMS: { href: string; label: string; icon: IconName }[] = [
   { href: "/despesas/", label: "Despesas", icon: "receipt" },
   { href: "/listas/", label: "Listas", icon: "list" },
 ];
+const INVEST = { href: "/investimentos/", label: "Investimentos", icon: "trend" as IconName };
 
 export function Nav() {
+  const { email } = useHousehold();
+  const items = canInvest(email) ? [...ITEMS, INVEST] : ITEMS;
   const raw = usePathname() || "/";
   const path = raw.replace(/\/$/, "") || "/";
   const active = (href: string) => {
@@ -26,7 +31,7 @@ export function Nav() {
           <span className="text-xl font-bold tracking-tight">Homi</span>
         </Link>
         <div className="space-y-1">
-          {ITEMS.map((i) => {
+          {items.map((i) => {
             const on = active(i.href);
             return (
               <Link
@@ -50,21 +55,21 @@ export function Nav() {
 
       {/* telemóvel: barra em baixo */}
       <nav className="fixed inset-x-0 bottom-0 z-30 border-t border-line/70 bg-card/80 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl md:hidden">
-        <div className="mx-auto grid max-w-md grid-cols-3">
-          {ITEMS.map((i) => {
+        <div className={`mx-auto grid max-w-md ${items.length > 3 ? "grid-cols-4" : "grid-cols-3"}`}>
+          {items.map((i) => {
             const on = active(i.href);
             return (
               <Link
                 key={i.href}
                 href={i.href}
-                className={`relative flex flex-col items-center gap-1 py-2.5 text-[11px] font-semibold transition ${
+                className={`relative flex min-w-0 flex-col items-center gap-1 py-2.5 text-[11px] font-semibold transition ${
                   on ? "text-accent" : "text-muted"
                 }`}
               >
                 <span className={`grid h-8 w-14 place-items-center rounded-full transition ${on ? "bg-accent-soft" : ""}`}>
                   <Icon name={i.icon} className="h-[1.3rem] w-[1.3rem]" strokeWidth={on ? 2.2 : 1.8} />
                 </span>
-                {i.label}
+                <span className="max-w-full truncate px-1">{i.label}</span>
               </Link>
             );
           })}
