@@ -2,6 +2,7 @@
 // Só responde a utilizadores autenticados no Supabase cujo email esteja em ALLOWED.
 // POST { action, ... }:
 //   t212 { force? }          -> carteira Trading 212 (reaproveita a cache public.pf_cache do Asset Manager)
+//   position { ticker, range } -> detalhe: gráfico (Yahoo), ordens da T212, dividendos, máx/mín 52 semanas
 //   ppr-get                  -> { funds, rev }  (tabela public.am_ppr, partilhada com o Asset Manager)
 //   ppr-op { op }            -> aplica uma operação aos PPR e devolve { funds, rev }
 // Operações em vez de "gravar tudo": o servidor aplica-as sobre a versão atual (com controlo de `rev`),
@@ -92,12 +93,14 @@ async function t212(force: boolean) {
   }
 
   const map: Record<string, any> = instr?.v ?? {};
-  const positions = (snap?.positions ?? []).map((p: any) => {
+  const raw = (snap?.positions ?? []).map((p: any) => {
     const i = map[p.ticker] ?? {};
     return {
       ticker: String(p.ticker),
-      name: i.name ?? i.shortName ?? String(p.ticker).split("_")[0],
-      short: i.shortName ?? String(p.ticker).split("_")[0],
+      code: shortCode(String(p.ticker)),
+      name: i.name ?? i.shortName ?? shortCode(String(p.ticker)),
+      short: i.shortName ?? shortCode(String(p.ticker)),
+      isin: i.isin ?? null,
       type: i.type ?? null,
       currency: i.currencyCode ?? null,
       quantity: num(p.quantity),
@@ -108,7 +111,214 @@ async function t212(force: boolean) {
       since: p.initialFillDate ?? null,
     };
   });
-  return { positions, account: snap?.account ?? null, at, stale, staleReason };
+
+  // câmbio (moeda -> EUR), variação do dia (Yahoo) e dividendos (cache do Asset Manager)
+  const [fx, quotes, divs] = await Promise.all([
+    fxRates(raw.map((p: any) => p.currency)),
+    Promise.all(raw.map((p: any) => quote(p).catch(() => null))),
+    cacheGet("t212:divs"),
+  ]);
+  const divList: any[] = Array.isArray(divs?.v) ? divs!.v : [];
+  const positions = raw.map((p: any, k: number) => {
+    const valueNative = p.quantity * p.price;
+    const rate = fx[p.currency ?? "EUR"];
+    const valueEur = rate ? valueNative / rate : null;
+    const q = quotes[k];
+    return {
+      ...p,
+      valueNative,
+      valueEur,
+      costEur: valueEur != null ? valueEur - p.ppl : null,
+      dayPct: q?.dayPct ?? null,
+      prevClose: q?.prevClose ?? null,
+      dividends: round2(divList.filter((d) => d.ticker === p.code).reduce((s, d) => s + num(d.amt), 0)),
+    };
+  });
+  const totalEur = positions.reduce((s: number, p: any) => s + (p.valueEur ?? 0), 0);
+  for (const p of positions) p.weight = totalEur > 0 && p.valueEur != null ? (p.valueEur / totalEur) * 100 : null;
+  const dayEur = positions.reduce((s: number, p: any) => {
+    if (p.valueEur == null || p.dayPct == null) return s;
+    return s + p.valueEur - p.valueEur / (1 + p.dayPct / 100);
+  }, 0);
+  const divTotal = round2(divList.reduce((s, d) => s + num(d.amt), 0));
+  return { positions, account: snap?.account ?? null, dayEur, divTotal, at, stale, staleReason };
+}
+
+const round2 = (n: number) => Math.round(n * 100) / 100;
+/** "AAPL_US_EQ" -> "AAPL", "BMWd_EQ" -> "BMWd" (forma usada nos dividendos do Asset Manager). */
+const shortCode = (t: string) => t.replace(/_US_EQ$/, "").replace(/_[A-Z]{2}_EQ$/, "").replace(/_EQ$/, "");
+
+/* ───────────────────────── Yahoo (preços, câmbio) ───────────────────────── */
+const YH = { "User-Agent": "Mozilla/5.0 (compatible; Homi/1.0)" };
+const memo = new Map<string, { at: number; v: any }>();
+async function cached<T>(key: string, ttl: number, fn: () => Promise<T>): Promise<T> {
+  const m = memo.get(key);
+  if (m && Date.now() - m.at < ttl) return m.v;
+  const v = await fn();
+  memo.set(key, { at: Date.now(), v });
+  return v;
+}
+
+async function chart(symbol: string, range: string, interval: string) {
+  const r = await fetch(
+    `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(symbol)}?range=${range}&interval=${interval}`,
+    { headers: YH, signal: AbortSignal.timeout(8000) },
+  );
+  if (!r.ok) throw new Error(`Yahoo ${r.status}`);
+  const res = (await r.json())?.chart?.result?.[0];
+  if (!res) throw new Error("sem dados");
+  return res;
+}
+
+// sufixo da T212 (letra minúscula antes de _EQ) -> sufixo do Yahoo
+const EXCH: Record<string, string> = { d: ".DE", l: ".L", p: ".PA", a: ".AS", m: ".MI", e: ".MC", b: ".BR", s: ".SW", v: ".VI", h: ".HE", o: ".OL", c: ".CO", k: ".ST" };
+
+/** Símbolo Yahoo de uma posição: regra do ticker; se falhar, procura pelo ISIN. Guardado em pf_cache. */
+async function ySymbol(p: { ticker: string; isin?: string | null }): Promise<string> {
+  return cached(`ysym:${p.ticker}`, 24 * 3600_000, async () => {
+    const store = await cacheGet("casa:ysym");
+    const known: Record<string, string> = store?.v ?? {};
+    if (known[p.ticker]) return known[p.ticker];
+    const cands: string[] = [];
+    const us = p.ticker.match(/^(.+)_US_EQ$/);
+    if (us) cands.push(us[1].replace(/\./g, "-"));
+    const eu = p.ticker.match(/^(.+?)([a-z])_EQ$/);
+    if (eu && EXCH[eu[2]]) cands.push(eu[1] + EXCH[eu[2]]);
+    let found = "";
+    for (const c of cands) {
+      try {
+        await chart(c, "5d", "1d");
+        found = c;
+        break;
+      } catch (_e) { /* tenta o próximo */ }
+    }
+    if (!found && p.isin) {
+      const r = await fetch(`https://query1.finance.yahoo.com/v1/finance/search?q=${p.isin}&quotesCount=5&newsCount=0`, {
+        headers: YH,
+        signal: AbortSignal.timeout(6000),
+      });
+      const j = r.ok ? await r.json() : null;
+      found = j?.quotes?.find((q: any) => q.symbol)?.symbol ?? "";
+    }
+    if (!found) throw new Error("símbolo não encontrado");
+    known[p.ticker] = found;
+    await supa.from("pf_cache").upsert({ k: "casa:ysym", v: known, at: new Date().toISOString() });
+    return found;
+  });
+}
+
+async function quote(p: { ticker: string; isin?: string | null }) {
+  return cached(`q:${p.ticker}`, 120_000, async () => {
+    const m = (await chart(await ySymbol(p), "5d", "1d")).meta ?? {};
+    const prev = num(m.chartPreviousClose ?? m.previousClose);
+    const px = num(m.regularMarketPrice);
+    return { dayPct: prev > 0 && px > 0 ? (px / prev - 1) * 100 : null, prevClose: prev || null };
+  });
+}
+
+/** Unidades de cada moeda por 1 EUR (GBX = pence). */
+async function fxRates(currencies: (string | null)[]) {
+  const out: Record<string, number> = { EUR: 1 };
+  const want = [...new Set(currencies.filter((c): c is string => !!c && c !== "EUR"))];
+  await Promise.all(
+    want.map(async (c) => {
+      const base = c === "GBX" ? "GBP" : c;
+      try {
+        const v = await cached(`fx:${base}`, 3600_000, async () => num((await chart(`EUR${base}=X`, "5d", "1d")).meta?.regularMarketPrice));
+        if (v > 0) out[c] = c === "GBX" ? v * 100 : v;
+      } catch (_e) { /* sem câmbio: valor em EUR fica nulo */ }
+    }),
+  );
+  return out;
+}
+
+/* ───────────────────────── detalhe de uma posição ───────────────────────── */
+const RANGES: Record<string, [string, string]> = {
+  "1w": ["5d", "30m"],
+  "1m": ["1mo", "1d"],
+  "3m": ["3mo", "1d"],
+  "6m": ["6mo", "1d"],
+  "1y": ["1y", "1d"],
+  "5y": ["5y", "1wk"],
+};
+
+async function orders(ticker: string) {
+  const key = `casa:orders:${ticker}`;
+  const c = await cacheGet(key);
+  if (c && Date.now() - c.at < 10 * 60_000) return c.v;
+  const apiKey = Deno.env.get("T212_API_KEY") ?? "";
+  const apiSecret = Deno.env.get("T212_API_SECRET") ?? "";
+  const headers = { Authorization: apiSecret ? "Basic " + btoa(`${apiKey}:${apiSecret}`) : apiKey };
+  try {
+    // até 4 páginas de 50 (a T212 permite ~6 pedidos/min neste endpoint; a cache de 10 min protege)
+    const items: any[] = [];
+    let path: string | null = `/api/v0/equity/history/orders?ticker=${encodeURIComponent(ticker)}&limit=50`;
+    for (let page = 0; path && page < 4; page++) {
+      const r = await getJson(`https://live.trading212.com${path}`, headers);
+      if (!r.ok) {
+        if (page === 0) throw new Error(`T212 ${r.status}`);
+        break;
+      }
+      items.push(...(r.data?.items ?? []));
+      path = r.data?.nextPagePath ?? null;
+    }
+    const list = items
+      .filter((x: any) => x?.fill && num(x.fill.quantity) !== 0)
+      .map((x: any) => ({
+        at: x.fill.filledAt ?? x.order?.createdAt ?? null,
+        side: String(x.order?.side ?? (num(x.fill.quantity) < 0 ? "SELL" : "BUY")).toUpperCase(),
+        quantity: Math.abs(num(x.fill.quantity)),
+        price: num(x.fill.price),
+        eur: x.fill.walletImpact?.netValue != null ? Math.abs(num(x.fill.walletImpact.netValue)) : null,
+      }));
+    await supa.from("pf_cache").upsert({ k: key, v: list, at: new Date().toISOString() });
+    return list;
+  } catch (e) {
+    if (c) return c.v; // limite de pedidos: usa o que havia
+    throw e;
+  }
+}
+
+async function position(ticker: string, range: string) {
+  if (!/^[A-Za-z0-9._-]{1,30}$/.test(ticker)) throw new Error("ticker inválido");
+  const [rg, iv] = RANGES[range] ?? RANGES["6m"];
+  const instr = await cacheGet("t212:instruments");
+  const isin = instr?.v?.[ticker]?.isin ?? null;
+  const [yh, ord, divs] = await Promise.all([
+    ySymbol({ ticker, isin })
+      .then((sym) => cached(`c:${sym}:${rg}:${iv}`, 5 * 60_000, () => chart(sym, rg, iv)).then((res) => ({ sym, res })))
+      .catch((e) => ({ sym: null, res: null, err: (e as Error).message })),
+    orders(ticker).catch((e) => ({ error: (e as Error).message })),
+    cacheGet("t212:divs"),
+  ]);
+  const symbol = yh.sym;
+  const res: any = yh.res ?? {};
+  const ts: number[] = res.timestamp ?? [];
+  const closes: (number | null)[] = res.indicators?.quote?.[0]?.close ?? [];
+  const points: { t: number; c: number }[] = [];
+  for (let i = 0; i < ts.length; i++) {
+    const c = closes[i];
+    if (c != null && Number.isFinite(c)) points.push({ t: ts[i] * 1000, c });
+  }
+  const m = res.meta ?? {};
+  const code = shortCode(ticker);
+  const dividends = (Array.isArray(divs?.v) ? divs!.v : [])
+    .filter((d: any) => d.ticker === code)
+    .map((d: any) => ({ at: d.ts, amt: num(d.amt) }));
+  return {
+    symbol,
+    exchange: m.fullExchangeName ?? m.exchangeName ?? null,
+    currency: m.currency ?? null,
+    points,
+    chartError: "err" in yh ? yh.err : null,
+    high52: num(m.fiftyTwoWeekHigh) || null,
+    low52: num(m.fiftyTwoWeekLow) || null,
+    dayHigh: num(m.regularMarketDayHigh) || null,
+    dayLow: num(m.regularMarketDayLow) || null,
+    orders: Array.isArray(ord) ? ord : [],
+    ordersError: Array.isArray(ord) ? null : ord.error,
+    dividends,
+  };
 }
 
 /* ───────────────────────── PPR (am_ppr) ───────────────────────── */
@@ -207,6 +417,8 @@ Deno.serve(async (req) => {
     switch (body?.action) {
       case "t212":
         return json(await t212(body.force === true));
+      case "position":
+        return json(await position(String(body.ticker ?? ""), String(body.range ?? "6m")));
       case "ppr-get": {
         const { funds, rev } = await pprRead();
         return json({ funds, rev });

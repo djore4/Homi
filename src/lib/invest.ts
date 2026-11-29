@@ -6,24 +6,60 @@ export const canInvest = (email?: string | null) => !!email && INVEST_EMAILS.inc
 
 export interface Position {
   ticker: string;
+  code: string;
   name: string;
   short: string;
+  isin: string | null;
   type: string | null;
   currency: string | null;
   quantity: number;
-  avgPrice: number;
+  avgPrice: number; // preço médio de entrada (moeda do instrumento)
   price: number;
-  ppl: number; // lucro/prejuízo na moeda da conta
-  fxPpl: number;
-  since: string | null;
+  ppl: number; // lucro/prejuízo em EUR (inclui câmbio)
+  fxPpl: number; // parte do P/L que vem do câmbio
+  since: string | null; // primeira compra da posição atual
+  valueNative: number;
+  valueEur: number | null;
+  costEur: number | null;
+  weight: number | null; // % da carteira
+  dayPct: number | null;
+  prevClose: number | null;
+  dividends: number; // EUR recebidos
 }
 
 export interface T212 {
   positions: Position[];
   account: { currency: string | null; total: number; invested: number; ppl: number; free: number; value: number } | null;
+  dayEur: number;
+  divTotal: number;
   at: number;
   stale: boolean;
   staleReason: string | null;
+}
+
+export type Range = "1w" | "1m" | "3m" | "6m" | "1y" | "5y";
+
+export interface Order {
+  at: string | null;
+  side: "BUY" | "SELL";
+  quantity: number;
+  price: number;
+  eur: number | null;
+}
+
+export interface PositionDetail {
+  symbol: string | null;
+  exchange: string | null;
+  currency: string | null;
+  points: { t: number; c: number }[];
+  chartError: string | null;
+  high52: number | null;
+  low52: number | null;
+  dayHigh: number | null;
+  dayLow: number | null;
+  orders: Order[];
+  ordersError: string | null;
+  dividends: { at: number; amt: number }[];
 }
 
 export interface PprBuy {
@@ -67,6 +103,7 @@ async function call<T>(body: Record<string, unknown>): Promise<T> {
 
 export const invest = {
   t212: (force = false) => call<T212>({ action: "t212", force }),
+  position: (ticker: string, range: Range) => call<PositionDetail>({ action: "position", ticker, range }),
   ppr: () => call<{ funds: PprFund[]; rev: number }>({ action: "ppr-get" }),
   pprOp: (op: PprOp) => call<{ funds: PprFund[]; rev: number }>({ action: "ppr-op", op }),
 };

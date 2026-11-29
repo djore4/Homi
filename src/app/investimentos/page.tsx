@@ -2,7 +2,9 @@
 
 import { useEffect, useState } from "react";
 import { money } from "@/lib/format";
+import Link from "next/link";
 import { canInvest, fundStats, invest, type Position, type PprFund, type PprOp, type T212 } from "@/lib/invest";
+import { ago, colorFor, cur, fmtNum, pct, signed, tone } from "@/lib/investFormat";
 import { useHousehold } from "@/components/AppShell";
 import { ConfirmButton } from "@/components/DeleteButton";
 import { Icon } from "@/components/Icons";
@@ -11,17 +13,6 @@ import { ErrorCard, Skeleton } from "@/components/Skeleton";
 import { useToast } from "@/components/Toast";
 
 const today = () => new Date().toISOString().slice(0, 10);
-const fmtNum = (n: number, d = 2) => n.toLocaleString("pt-PT", { minimumFractionDigits: d, maximumFractionDigits: d });
-const cur = (n: number, c: string | null) => {
-  try {
-    return new Intl.NumberFormat("pt-PT", { style: "currency", currency: c || "EUR" }).format(n);
-  } catch {
-    return `${fmtNum(n)} ${c ?? ""}`;
-  }
-};
-const pct = (n: number) => `${n > 0 ? "+" : ""}${fmtNum(n, 1)}%`;
-const signed = (n: number) => `${n > 0 ? "+" : ""}${money(n)}`;
-const tone = (n: number | null) => (n == null || n === 0 ? "text-muted" : n > 0 ? "text-success" : "text-danger");
 const dateLabel = (iso: string) =>
   new Date(iso + "T12:00:00").toLocaleDateString("pt-PT", { day: "numeric", month: "short", year: "numeric" });
 const parseNum = (s: string) => Number(s.replace(/\s/g, "").replace(",", "."));
@@ -69,8 +60,8 @@ function Inner() {
         )}
       </div>
 
-      <PprSection funds={funds} error={pprErr} onChange={setFunds} />
       <T212Section data={t212} error={t212Err} onData={setT212} />
+      <PprSection funds={funds} error={pprErr} onChange={setFunds} />
     </div>
   );
 }
@@ -442,18 +433,13 @@ function BuyModal({
 
 /* ───────────────────────────── Trading 212 ───────────────────────────── */
 
-function ago(at: number) {
-  const s = Math.max(0, Math.round((Date.now() - at) / 1000));
-  if (s < 60) return "agora mesmo";
-  const m = Math.round(s / 60);
-  if (m < 60) return `há ${m} min`;
-  const h = Math.round(m / 60);
-  return h < 24 ? `há ${h} h` : new Date(at).toLocaleDateString("pt-PT");
-}
+type Sort = "weight" | "ret" | "day";
 
 function T212Section({ data, error, onData }: { data: T212 | null; error: string; onData: (d: T212) => void }) {
   const toast = useToast();
   const [busy, setBusy] = useState(false);
+  const [sort, setSort] = useState<Sort>("weight");
+
   async function refresh() {
     setBusy(true);
     try {
@@ -468,8 +454,15 @@ function T212Section({ data, error, onData }: { data: T212 | null; error: string
   }
 
   const acc = data?.account;
-  const positions = [...(data?.positions ?? [])].sort((a, b) => b.quantity * b.price - a.quantity * a.price);
+  const byWeight = [...(data?.positions ?? [])].sort((a, b) => (b.valueEur ?? 0) - (a.valueEur ?? 0));
+  const color = new Map(byWeight.map((p, i) => [p.ticker, colorFor(i)]));
+  const ret = (p: Position) => (p.costEur ? p.ppl / p.costEur : 0);
+  const positions =
+    sort === "weight"
+      ? byWeight
+      : [...byWeight].sort((a, b) => (sort === "ret" ? ret(b) - ret(a) : (b.dayPct ?? -1e9) - (a.dayPct ?? -1e9)));
   const accPct = acc && acc.invested > 0 ? (acc.ppl / acc.invested) * 100 : null;
+  const dayPct = acc && acc.value > 0 && data ? (data.dayEur / (acc.value - data.dayEur)) * 100 : null;
 
   return (
     <section className="space-y-3">
@@ -485,7 +478,7 @@ function T212Section({ data, error, onData }: { data: T212 | null; error: string
       {error ? (
         <ErrorCard message={error} />
       ) : !data ? (
-        <Skeleton className="h-64" />
+        <Skeleton className="h-80" />
       ) : (
         <div className="card overflow-hidden">
           {acc && (
@@ -493,26 +486,80 @@ function T212Section({ data, error, onData }: { data: T212 | null; error: string
               <p className="text-sm font-semibold text-muted">Valor da conta</p>
               <p className="tnum text-2xl font-bold tracking-tight">{cur(acc.total, acc.currency)}</p>
               <p className={`tnum text-sm font-semibold ${tone(acc.ppl)}`}>
-                {acc.ppl > 0 ? "+" : ""}
-                {cur(acc.ppl, acc.currency)}
+                {signed(acc.ppl)}
                 {accPct != null && <span className="ml-1.5 opacity-80">({pct(accPct)})</span>}
+                <span className="ml-1.5 font-medium text-muted">desde a entrada</span>
               </p>
-              <dl className="mt-4 grid grid-cols-3 gap-3 text-sm">
+              {dayPct != null && Math.abs(data.dayEur) > 0.005 && (
+                <p className={`tnum text-sm font-semibold ${tone(data.dayEur)}`}>
+                  {signed(data.dayEur)}
+                  <span className="ml-1.5 opacity-80">({pct(dayPct, 2)})</span>
+                  <span className="ml-1.5 font-medium text-muted">hoje</span>
+                </p>
+              )}
+              <dl className="mt-4 grid grid-cols-2 gap-3 text-sm sm:grid-cols-4">
                 <Stat label="Investido" value={cur(acc.invested, acc.currency)} />
                 <Stat label="Em ações" value={cur(acc.value, acc.currency)} />
                 <Stat label="Liquidez" value={cur(acc.free, acc.currency)} />
+                <Stat label="Dividendos" value={money(data.divTotal)} hint="recebidos (total)" />
               </dl>
+
+              {byWeight.length > 1 && (
+                <div className="mt-5">
+                  <p className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-muted">Alocação</p>
+                  <div className="flex h-3 overflow-hidden rounded-full bg-soft">
+                    {byWeight.map((p) =>
+                      p.weight ? (
+                        <div
+                          key={p.ticker}
+                          title={`${p.short} ${fmtNum(p.weight, 1)}%`}
+                          style={{ width: `${p.weight}%`, background: color.get(p.ticker) }}
+                          className="h-full border-r-2 border-card last:border-r-0"
+                        />
+                      ) : null,
+                    )}
+                  </div>
+                  <ul className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs">
+                    {byWeight.slice(0, 8).map((p) => (
+                      <li key={p.ticker} className="flex items-center gap-1.5">
+                        <span className="h-2.5 w-2.5 rounded-full" style={{ background: color.get(p.ticker) }} />
+                        <span className="font-semibold">{p.short}</span>
+                        <span className="tnum text-muted">{p.weight != null ? `${fmtNum(p.weight, 1)}%` : "—"}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+            </div>
+          )}
+
+          {positions.length > 1 && (
+            <div className="flex items-center justify-between gap-3 border-t border-line px-5 py-3">
+              <p className="text-sm font-semibold">Posições ({positions.length})</p>
+              <div className="seg text-xs">
+                {(
+                  [
+                    ["weight", "Peso"],
+                    ["ret", "Retorno"],
+                    ["day", "Hoje"],
+                  ] as const
+                ).map(([k, l]) => (
+                  <button key={k} type="button" aria-pressed={sort === k} onClick={() => setSort(k)} className="!px-3 !py-1.5 !text-xs">
+                    {l}
+                  </button>
+                ))}
+              </div>
             </div>
           )}
           <ul className="divide-y divide-line border-t border-line">
             {positions.map((p) => (
-              <PositionRow key={p.ticker} p={p} />
+              <PositionRow key={p.ticker} p={p} color={color.get(p.ticker)!} />
             ))}
             {positions.length === 0 && <li className="p-5 text-sm text-muted">Sem posições abertas.</li>}
           </ul>
           <p className="border-t border-line px-5 py-2.5 text-xs text-muted">
             Atualizado {data.at ? ago(data.at) : "—"}
-            {data.stale && " · a T212 não respondeu, a mostrar os últimos dados"}
+            {data.stale && " · a T212 não respondeu, a mostrar os últimos dados"} · toca numa ação para ver o detalhe
           </p>
         </div>
       )}
@@ -520,27 +567,43 @@ function T212Section({ data, error, onData }: { data: T212 | null; error: string
   );
 }
 
-function PositionRow({ p }: { p: Position }) {
-  const chg = p.avgPrice > 0 ? (p.price / p.avgPrice - 1) * 100 : null;
+function PositionRow({ p, color }: { p: Position; color: string }) {
+  const vsEntry = p.avgPrice > 0 ? (p.price / p.avgPrice - 1) * 100 : null;
+  const retPct = p.costEur ? (p.ppl / p.costEur) * 100 : null;
   return (
-    <li className="flex items-center gap-3.5 px-5 py-3.5">
-      <span className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-accent-soft text-xs font-bold text-accent">
-        {p.short.slice(0, 4)}
-      </span>
-      <div className="min-w-0 flex-1">
-        <p className="truncate font-semibold">{p.name}</p>
-        <p className="tnum truncate text-xs text-muted">
-          {fmtNum(p.quantity, p.quantity % 1 ? 4 : 0)} × {cur(p.price, p.currency)}
-          <span className="opacity-50"> · </span>médio {cur(p.avgPrice, p.currency)}
-        </p>
-      </div>
-      <div className="text-right">
-        <p className="tnum font-bold">{cur(p.quantity * p.price, p.currency)}</p>
-        <p className={`tnum text-xs font-semibold ${tone(p.ppl)}`}>
-          {signed(p.ppl)}
-          {chg != null && <span className="opacity-80"> · {pct(chg)}</span>}
-        </p>
-      </div>
+    <li>
+      <Link
+        href={`/investimentos/acao/?t=${encodeURIComponent(p.ticker)}`}
+        className="flex items-center gap-3.5 px-5 py-3.5 transition hover:bg-soft/60"
+      >
+        <span
+          className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl text-[11px] font-bold"
+          style={{ background: `color-mix(in srgb, ${color} 15%, transparent)`, color }}
+        >
+          {p.short.slice(0, 4)}
+        </span>
+        <div className="min-w-0 flex-1">
+          <p className="truncate font-semibold">{p.name}</p>
+          <p className="tnum truncate text-xs text-muted">
+            {cur(p.price, p.currency)}
+            {vsEntry != null && (
+              <span className={`font-semibold ${tone(vsEntry)}`}> {pct(vsEntry)} vs entrada</span>
+            )}
+          </p>
+          {p.dayPct != null && (
+            <p className="tnum truncate text-xs text-muted">
+              <span className={`font-semibold ${tone(p.dayPct)}`}>{pct(p.dayPct, 1)}</span> hoje
+              {p.weight != null && <> · peso {fmtNum(p.weight, 1)}%</>}
+            </p>
+          )}
+        </div>
+        <div className="shrink-0 text-right">
+          <p className="tnum font-bold">{p.valueEur != null ? money(p.valueEur) : cur(p.valueNative, p.currency)}</p>
+          <p className={`tnum text-xs font-semibold ${tone(p.ppl)}`}>{signed(p.ppl)}</p>
+          {retPct != null && <p className={`tnum text-xs font-semibold ${tone(p.ppl)}`}>{pct(retPct)}</p>}
+        </div>
+        <Icon name="chevronRight" className="hidden h-4 w-4 shrink-0 text-muted sm:block" />
+      </Link>
     </li>
   );
 }
