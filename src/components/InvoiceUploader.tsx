@@ -3,6 +3,7 @@
 import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { supabaseBrowser } from "@/lib/supabase/client";
+import { scanInvoice } from "@/lib/invoiceScan";
 import { Icon } from "./Icons";
 
 const MAX_PDF = 20 * 1024 * 1024;
@@ -24,6 +25,7 @@ export function InvoiceUploader() {
   const [busy, setBusy] = useState(false);
   const [drag, setDrag] = useState(false);
   const [error, setError] = useState("");
+  const [step, setStep] = useState("A carregar…");
 
   async function onFile(file: File) {
     setError("");
@@ -32,13 +34,21 @@ export function InvoiceUploader() {
     if (isPdf && file.size > MAX_PDF) return setError("PDF demasiado grande (máx. 20 MB).");
     try {
       setBusy(true);
+      setStep("A carregar…");
       const body: Blob = isPdf ? file : await shrinkImage(file);
       const name = `${crypto.randomUUID()}.${isPdf ? "pdf" : "jpg"}`;
       const { error: upErr } = await supabaseBrowser()
         .storage.from("casa-invoices")
         .upload(name, body, { contentType: isPdf ? "application/pdf" : "image/jpeg" });
       if (upErr) throw upErr;
-      router.push(`/despesas/nova/?file=${encodeURIComponent(name)}`);
+      setStep("A ler a fatura…");
+      const scan = await scanInvoice(file, isPdf);
+      const q = new URLSearchParams({ file: name });
+      if (scan?.amount) q.set("amount", scan.amount);
+      if (scan?.date) q.set("date", scan.date);
+      if (scan?.supplierNif) q.set("nif", scan.supplierNif);
+      q.set("scan", scan ? "1" : "0");
+      router.push(`/despesas/nova/?${q}`);
     } catch (e) {
       console.error(e);
       setBusy(false);
@@ -75,7 +85,7 @@ export function InvoiceUploader() {
           )}
         </span>
         <span className="min-w-0">
-          <span className="block font-semibold">{busy ? "A carregar…" : "Anexar fatura"}</span>
+          <span className="block font-semibold">{busy ? step : "Anexar fatura"}</span>
           <span className="block text-sm text-muted">PDF ou foto · fica guardada com a despesa (opcional)</span>
         </span>
       </button>
