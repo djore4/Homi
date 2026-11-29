@@ -16,6 +16,7 @@ import { useToast } from "./Toast";
 export interface ExpenseDefaults {
   id?: string;
   file?: string;
+  nif?: string;
   description?: string;
   amount?: string;
   date?: string;
@@ -75,7 +76,7 @@ export function ExpenseForm({
     setErro("");
     try {
       if (d.id) await db.updateExpense(d.id, data);
-      else await db.addExpense({ ...data, file: d.file, source: "manual" });
+      else await db.addExpense({ ...data, file: d.file, supplierNif: d.nif, source: d.description || d.amount ? "ia" : "manual" });
       toast(d.id ? "Alterações guardadas" : "Despesa registada");
       router.push("/despesas/");
     } catch (err) {

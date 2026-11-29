@@ -54,6 +54,7 @@ const toExpense = (r: any): Expense => ({
   paidBy: r.paid_by,
   splitPct: r.split_pct,
   file: r.file_path ?? undefined,
+  supplierNif: r.supplier_nif ?? undefined,
   source: r.source,
   createdAt: r.created_at,
 });
@@ -108,10 +109,23 @@ export const db = {
         paid_by: e.paidBy,
         split_pct: e.splitPct,
         file_path: e.file ?? null,
+        supplier_nif: e.supplierNif ?? null,
         source: e.source,
       }),
       "addExpense",
     );
+  },
+  /** Última despesa deste fornecedor (pelo NIF): serve para pré-preencher a próxima. */
+  async lastBySupplierNif(nif: string): Promise<Expense | null> {
+    const s = supabaseBrowser();
+    const { data } = await s
+      .from("casa_expenses")
+      .select("*")
+      .eq("supplier_nif", nif)
+      .order("created_at", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    return data ? toExpense(data) : null;
   },
   async updateExpense(id: string, e: Partial<Omit<Expense, "id" | "createdAt">>) {
     const s = supabaseBrowser();
