@@ -2,20 +2,17 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { canInvest } from "@/lib/invest";
-import { useHousehold } from "./AppShell";
 import { Icon, Logo, type IconName } from "./Icons";
 
 const ITEMS: { href: string; label: string; icon: IconName }[] = [
   { href: "/", label: "Resumo", icon: "chart" },
   { href: "/despesas/", label: "Despesas", icon: "receipt" },
   { href: "/listas/", label: "Listas", icon: "list" },
+  { href: "/investimentos/", label: "Investimentos", icon: "trend" },
 ];
-const INVEST = { href: "/investimentos/", label: "Investimentos", icon: "trend" as IconName };
 
 export function Nav() {
-  const { email } = useHousehold();
-  const items = canInvest(email) ? [...ITEMS, INVEST] : ITEMS;
+  const items = ITEMS;
   const raw = usePathname() || "/";
   const path = raw.replace(/\/$/, "") || "/";
   const active = (href: string) => {
@@ -55,7 +52,7 @@ export function Nav() {
 
       {/* telemóvel: barra em baixo */}
       <nav className="fixed inset-x-0 bottom-0 z-30 border-t border-line/70 bg-card/80 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl md:hidden">
-        <div className={`mx-auto grid max-w-md ${items.length > 3 ? "grid-cols-4" : "grid-cols-3"}`}>
+        <div className="mx-auto grid max-w-md grid-cols-4">
           {items.map((i) => {
             const on = active(i.href);
             return (

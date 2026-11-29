@@ -3,9 +3,8 @@
 import { Suspense, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { money } from "@/lib/format";
-import { canInvest, invest, type Position, type PositionDetail, type Range, type T212 } from "@/lib/invest";
+import { invest, type Position, type PositionDetail, type Range, type T212 } from "@/lib/invest";
 import { cur, daysSince, fmtNum, pct, shortDate, signed, tone } from "@/lib/investFormat";
-import { useHousehold } from "@/components/AppShell";
 import { BackButton } from "@/components/BackButton";
 import { PriceChart } from "@/components/PriceChart";
 import { ErrorCard, Skeleton } from "@/components/Skeleton";
@@ -28,7 +27,6 @@ export default function Acao() {
 }
 
 function AcaoInner() {
-  const { email } = useHousehold();
   const ticker = useSearchParams().get("t") ?? "";
   const [t212, setT212] = useState<T212 | null>(null);
   const [err, setErr] = useState("");
@@ -36,15 +34,13 @@ function AcaoInner() {
   const [detail, setDetail] = useState<PositionDetail | null>(null);
   const [detailErr, setDetailErr] = useState("");
   const [loadingChart, setLoadingChart] = useState(true);
-  const allowed = canInvest(email);
 
   useEffect(() => {
-    if (!allowed) return;
     invest.t212().then(setT212, (e) => setErr(String(e.message ?? e)));
-  }, [allowed]);
+  }, []);
 
   useEffect(() => {
-    if (!allowed || !ticker) return;
+    if (!ticker) return;
     let live = true;
     setLoadingChart(true);
     invest.position(ticker, range).then(
@@ -54,9 +50,8 @@ function AcaoInner() {
     return () => {
       live = false;
     };
-  }, [allowed, ticker, range]);
+  }, [ticker, range]);
 
-  if (!allowed) return <ErrorCard message="Sem acesso a esta secção." />;
   const back = <BackButton href="/investimentos/" label="Investimentos" />;
   if (err)
     return (
@@ -120,8 +115,6 @@ function AcaoInner() {
         <PositionCard p={p} />
         <MarketCard p={p} d={detail} />
       </div>
-
-      {detail && <OrdersCard p={p} d={detail} />}
     </div>
   );
 }
@@ -201,7 +194,6 @@ function PositionCard({ p }: { p: Position }) {
         )}
         {p.weight != null && <Row label="Peso na carteira" value={`${fmtNum(p.weight, 1)}%`} />}
         {p.since && <Row label="Primeira compra" value={shortDate(p.since)} sub={`há ${daysSince(p.since)} dias`} />}
-        <Row label="Dividendos recebidos" value={money(p.dividends)} />
       </dl>
     </div>
   );
@@ -266,90 +258,6 @@ function MarketCard({ p, d }: { p: Position; d: PositionDetail | null }) {
         {p.prevClose && <Row label="Fecho anterior" value={cur(p.prevClose, c)} />}
         {d.symbol && <Row label="Símbolo (Yahoo)" value={d.symbol} />}
       </dl>
-    </div>
-  );
-}
-
-function OrdersCard({ p, d }: { p: Position; d: PositionDetail }) {
-  const [all, setAll] = useState(false);
-  const ords = [...d.orders].sort((a, b) => (b.at ?? "").localeCompare(a.at ?? ""));
-  const buys = ords.filter((o) => o.side === "BUY");
-  const sells = ords.filter((o) => o.side === "SELL");
-  const sumEur = (xs: typeof ords) => xs.reduce((s, o) => s + (o.eur ?? 0), 0);
-  const best = buys.length ? buys.reduce((a, b) => (b.price < a.price ? b : a)) : null;
-  const worst = buys.length ? buys.reduce((a, b) => (b.price > a.price ? b : a)) : null;
-  const shown = all ? ords : ords.slice(0, 8);
-  return (
-    <div className="card overflow-hidden">
-      <div className="p-5 pb-3">
-        <h2 className="font-bold">Ordens executadas</h2>
-        {d.ordersError ? (
-          <p className="mt-1 text-sm text-muted">Não foi possível obter as ordens ({d.ordersError}). Tenta daqui a um minuto.</p>
-        ) : (
-          <dl className="mt-3 grid grid-cols-2 gap-3 text-sm sm:grid-cols-4">
-            <Mini label="Compras" value={`${buys.length}`} hint={money(sumEur(buys))} />
-            <Mini label="Vendas" value={`${sells.length}`} hint={money(sumEur(sells))} />
-            {best && <Mini label="Compra mais barata" value={cur(best.price, p.currency)} hint={best.at ? shortDate(best.at) : undefined} />}
-            {worst && <Mini label="Compra mais cara" value={cur(worst.price, p.currency)} hint={worst.at ? shortDate(worst.at) : undefined} />}
-          </dl>
-        )}
-      </div>
-      {ords.length > 0 && (
-        <ul className="divide-y divide-line border-t border-line">
-          {shown.map((o, i) => {
-            const vs = o.price > 0 ? (p.price / o.price - 1) * 100 : null;
-            return (
-              <li key={i} className="flex items-center gap-3 px-5 py-3 text-sm">
-                <span
-                  className={`grid h-8 w-8 shrink-0 place-items-center rounded-xl text-[11px] font-bold ${
-                    o.side === "BUY" ? "bg-success/15 text-success" : "bg-danger/15 text-danger"
-                  }`}
-                >
-                  {o.side === "BUY" ? "C" : "V"}
-                </span>
-                <div className="min-w-0 flex-1">
-                  <p className="tnum font-semibold">
-                    {fmtNum(o.quantity, o.quantity % 1 ? 4 : 0)} × {cur(o.price, p.currency)}
-                  </p>
-                  <p className="text-xs text-muted">{o.at ? shortDate(o.at) : "—"}</p>
-                </div>
-                <div className="text-right">
-                  {o.eur != null && <p className="tnum font-bold">{money(o.eur)}</p>}
-                  {o.side === "BUY" && vs != null && <p className={`tnum text-xs font-semibold ${tone(vs)}`}>{pct(vs)} desde</p>}
-                </div>
-              </li>
-            );
-          })}
-        </ul>
-      )}
-      {ords.length > 8 && (
-        <button className="w-full border-t border-line px-5 py-3 text-sm font-semibold text-accent" onClick={() => setAll((x) => !x)}>
-          {all ? "Mostrar menos" : `Ver todas (${ords.length})`}
-        </button>
-      )}
-      {d.dividends.length > 0 && (
-        <div className="border-t border-line px-5 py-4">
-          <p className="mb-2 text-sm font-semibold">Dividendos</p>
-          <ul className="space-y-1 text-sm">
-            {d.dividends.map((x, i) => (
-              <li key={i} className="flex justify-between">
-                <span className="text-muted">{shortDate(x.at)}</span>
-                <span className="tnum font-semibold">{money(x.amt)}</span>
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
-    </div>
-  );
-}
-
-function Mini({ label, value, hint }: { label: string; value: string; hint?: string }) {
-  return (
-    <div className="rounded-2xl bg-soft px-3 py-2.5">
-      <dt className="text-[11px] font-semibold uppercase tracking-wide text-muted">{label}</dt>
-      <dd className="tnum mt-0.5 font-bold">{value}</dd>
-      {hint && <dd className="text-[11px] text-muted">{hint}</dd>}
     </div>
   );
 }
