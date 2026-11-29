@@ -1,5 +1,5 @@
 // casa-invest — tab "Investimentos" do Homi.
-// Só responde a utilizadores autenticados no Supabase cujo email esteja em ALLOWED.
+// Só responde a utilizadores autenticados cujo email esteja em public.casa_members (membros do Homi).
 // POST { action, ... }:
 //   t212 { force? }          -> carteira Trading 212 (reaproveita a cache public.pf_cache do Asset Manager)
 //   position { ticker, range } -> detalhe: gráfico (Yahoo), ordens da T212, dividendos, máx/mín 52 semanas
@@ -8,8 +8,6 @@
 // Operações em vez de "gravar tudo": o servidor aplica-as sobre a versão atual (com controlo de `rev`),
 // por isso não há conflitos com o Asset Manager e campos desconhecidos (ex.: pxh) mantêm-se.
 import { createClient } from "jsr:@supabase/supabase-js@2";
-
-const ALLOWED = ["joao4duarte@hotmail.com"];
 
 const cors = {
   "Access-Control-Allow-Origin": "*",
@@ -410,7 +408,9 @@ Deno.serve(async (req) => {
   const token = (req.headers.get("authorization") ?? "").replace(/^Bearer\s+/i, "");
   const { data: u } = token ? await supa.auth.getUser(token) : { data: { user: null } };
   const email = u?.user?.email?.toLowerCase();
-  if (!email || !ALLOWED.includes(email)) return json({ error: "não autorizado" }, 403);
+  if (!email) return json({ error: "não autorizado" }, 403);
+  const { data: member } = await supa.from("casa_members").select("slot").eq("email", email).maybeSingle();
+  if (!member) return json({ error: "não autorizado" }, 403);
 
   try {
     const body = await req.json().catch(() => ({}));

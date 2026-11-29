@@ -6,7 +6,7 @@ App doméstica para duas pessoas: despesas partilhadas, conta corrente e listas.
 
 1. **Despesas** – anexas a fatura (PDF/foto, guardada no Supabase Storage) e preenches fornecedor, categoria, valor e data. Resumo mensal com total, variação vs. mês anterior, gastos por categoria e tendência de 6 meses.
 2. **Conta corrente + Splitwise** – cada despesa tem pagador e divisão (por defeito 50/50); o saldo "quem deve quanto a quem" é calculado na app e a despesa pode ser lançada no Splitwise via API.
-3. **Investimentos** (só para emails em `INVEST_EMAILS`) – PPR (entregas com unidades + cotação, partilhado com a tabela `am_ppr` do Asset Manager) e carteira Trading 212. Tudo passa pela edge function `casa-invest` (`supabase/functions/`), que valida o login e o email; as chaves da T212 ficam nos secrets do Supabase.
+3. **Investimentos** (todos os membros) – PPR (entregas com unidades + cotação, partilhado com a tabela `am_ppr` do Asset Manager) e carteira Trading 212. Tudo passa pela edge function `casa-invest` (`supabase/functions/`), que valida o login e se o email está em `casa_members`; as chaves da T212 ficam nos secrets do Supabase.
 4. **Listas** – criar, editar e apagar listas (supermercado, Natal, pendentes…) com itens que se marcam/editam/removem. Colar várias linhas cria vários itens.
 
 ## Correr localmente

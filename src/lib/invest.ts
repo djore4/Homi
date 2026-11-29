@@ -1,8 +1,7 @@
 import { supabaseBrowser } from "./supabase/client";
 
-/** Quem vê o tab "Investimentos". A proteção real está na edge function `casa-invest` (mesma lista). */
-export const INVEST_EMAILS = ["joao4duarte@hotmail.com"];
-export const canInvest = (email?: string | null) => !!email && INVEST_EMAILS.includes(email.toLowerCase());
+/** O tab "Investimentos" é visível a todos os membros do Homi (casa_members).
+ *  A verificação real está na edge function `casa-invest`. */
 
 export interface Position {
   ticker: string;
