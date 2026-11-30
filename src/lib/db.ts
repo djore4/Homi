@@ -1,5 +1,5 @@
 import { supabaseBrowser } from "./supabase/client";
-import type { Category, Expense, HomeList, ListItem, Recurrence, Settlement, UserId } from "./types";
+import type { Category, Expense, HomeList, ListItem, Recurrence, RecurringExpense, Settlement, UserId } from "./types";
 
 /** Data em que um item concluído em `from` volta a "por fazer". */
 export function nextReappear(r: Recurrence, from = new Date()): Date {
@@ -56,8 +56,41 @@ const toExpense = (r: any): Expense => ({
   file: r.file_path ?? undefined,
   supplierNif: r.supplier_nif ?? undefined,
   source: r.source,
+  recurringId: r.recurring_id ?? undefined,
   createdAt: r.created_at,
 });
+
+const toRecurring = (r: any): RecurringExpense => ({
+  id: r.id,
+  description: r.description,
+  category: r.category as Category,
+  amount: Number(r.amount),
+  paidBy: r.paid_by,
+  splitPct: r.split_pct,
+  startMonth: r.start_month.slice(0, 7),
+  lastMonth: r.last_month?.slice(0, 7) ?? undefined,
+  active: r.active,
+});
+
+type RecurringInput = Omit<RecurringExpense, "id" | "lastMonth">;
+const recurringRow = (e: Partial<RecurringInput>) => {
+  const row: Record<string, unknown> = {};
+  if (e.description !== undefined) row.description = e.description;
+  if (e.category !== undefined) row.category = e.category;
+  if (e.amount !== undefined) row.amount = e.amount;
+  if (e.paidBy !== undefined) row.paid_by = e.paidBy;
+  if (e.splitPct !== undefined) row.split_pct = e.splitPct;
+  if (e.startMonth !== undefined) row.start_month = `${e.startMonth}-01`;
+  if (e.active !== undefined) row.active = e.active;
+  return row;
+};
+
+/** Lança as despesas fixas em falta (uma vez por carregamento da app; o pg_cron faz o mesmo todos os dias). */
+let launched: Promise<unknown> | null = null;
+function launchOnce() {
+  launched ??= Promise.resolve(supabaseBrowser().rpc("casa_launch_recurring")).catch((e) => console.error("despesas fixas", e));
+  return launched;
+}
 
 const toSettlement = (r: any): Settlement => ({
   id: r.id,
@@ -89,6 +122,7 @@ export const db = {
 
   /* ----- despesas ----- */
   async expenses(): Promise<Expense[]> {
+    await launchOnce();
     const s = supabaseBrowser();
     const rows = check(await s.from("casa_expenses").select("*").order("date", { ascending: false }), "expenses");
     return (rows as any[]).map(toExpense);
@@ -143,6 +177,35 @@ export const db = {
     const { data } = await s.from("casa_expenses").select("file_path").eq("id", id).maybeSingle();
     check(await s.from("casa_expenses").delete().eq("id", id), "removeExpense");
     if (data?.file_path) await s.storage.from("casa-invoices").remove([data.file_path]);
+  },
+
+  /* ----- despesas fixas ----- */
+  async recurring(): Promise<RecurringExpense[]> {
+    const s = supabaseBrowser();
+    const rows = check(await s.from("casa_recurring").select("*").order("created_at"), "recurring");
+    return (rows as any[]).map(toRecurring);
+  },
+  async recurringOne(id: string): Promise<RecurringExpense | null> {
+    const s = supabaseBrowser();
+    const { data } = await s.from("casa_recurring").select("*").eq("id", id).maybeSingle();
+    return data ? toRecurring(data) : null;
+  },
+  async addRecurring(e: RecurringInput) {
+    const s = supabaseBrowser();
+    check(await s.from("casa_recurring").insert(recurringRow(e)), "addRecurring");
+    launched = null; // se começa este mês, lança já
+    await launchOnce();
+  },
+  async updateRecurring(id: string, e: Partial<RecurringInput>) {
+    const s = supabaseBrowser();
+    check(await s.from("casa_recurring").update(recurringRow(e)).eq("id", id), "updateRecurring");
+    launched = null;
+    await launchOnce();
+  },
+  /** As despesas já lançadas ficam (perdem só a ligação ao modelo). */
+  async removeRecurring(id: string) {
+    const s = supabaseBrowser();
+    check(await s.from("casa_recurring").delete().eq("id", id), "removeRecurring");
   },
 
   /* ----- acertos de contas ----- */

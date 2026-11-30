@@ -4,7 +4,7 @@ import { useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { CATEGORIES, CATEGORY_KEYS } from "@/lib/categories";
 import { db } from "@/lib/db";
-import { moneyRaw as money } from "@/lib/format";
+import { currentMonth, monthLabel, moneyRaw as money, shiftMonth } from "@/lib/format";
 import type { Category, Payer, UserId } from "@/lib/types";
 import { JOINT, other, type Household } from "@/lib/users";
 import { Avatar } from "./Avatar";
@@ -23,6 +23,8 @@ export interface ExpenseDefaults {
   category?: string;
   paidBy: Payer;
   splitPct?: number;
+  /** só em despesas fixas */
+  active?: boolean;
 }
 
 const parseAmount = (s: string) => Number(s.replace(/\s/g, "").replace(",", "."));
@@ -31,10 +33,13 @@ export function ExpenseForm({
   d,
   users,
   submitLabel,
+  fixed = false,
 }: {
   d: ExpenseDefaults;
   users: Household["users"];
   submitLabel: string;
+  /** Modelo de despesa fixa mensal: em vez da data pede o primeiro mês. */
+  fixed?: boolean;
 }) {
   const router = useRouter();
   const toast = useToast();
@@ -42,7 +47,12 @@ export function ExpenseForm({
 
   const [description, setDescription] = useState(d.description ?? "");
   const [amount, setAmount] = useState(d.amount ?? "");
-  const [date, setDate] = useState(d.date ?? today);
+  // nas fixas, `date` guarda o primeiro mês (yyyy-mm); por defeito o próximo, salvo se hoje for dia 1
+  const [date, setDate] = useState(
+    d.date ?? (fixed ? (today.endsWith("-01") ? currentMonth() : shiftMonth(currentMonth(), 1)) : today),
+  );
+  const [active, setActive] = useState(d.active ?? true);
+  const backHref = fixed ? "/despesas/fixas/" : "/despesas/";
   const [category, setCategory] = useState<Category>(
     CATEGORY_KEYS.includes(d.category as Category) ? (d.category as Category) : "outros",
   );
@@ -78,6 +88,15 @@ export function ExpenseForm({
     setBusy(true);
     setErro("");
     try {
+      if (fixed) {
+        const r = { ...data, startMonth: date, active };
+        delete (r as Partial<typeof data>).date;
+        if (d.id) await db.updateRecurring(d.id, r);
+        else await db.addRecurring(r);
+        toast(d.id ? "Despesa fixa atualizada" : "Despesa fixa criada");
+        router.push(backHref);
+        return;
+      }
       if (d.id) await db.updateExpense(d.id, data);
       else await db.addExpense({ ...data, file: d.file, supplierNif: d.nif, source: d.description || d.amount ? "ia" : "manual" });
       toast(d.id ? "Alterações guardadas" : "Despesa registada");
@@ -134,10 +153,23 @@ export function ExpenseForm({
               autoComplete="off"
             />
           </div>
-          <div>
-            <label className="label" htmlFor="date">Data</label>
-            <input id="date" type="date" className="input" value={date} onChange={(e) => setDate(e.target.value)} />
-          </div>
+          {fixed ? (
+            <div>
+              <label className="label" htmlFor="date">Primeiro mês</label>
+              <select id="date" className="input" value={date} onChange={(e) => setDate(e.target.value)}>
+                {startOptions(date).map((m) => (
+                  <option key={m} value={m}>
+                    {monthLabel(m)}
+                  </option>
+                ))}
+              </select>
+            </div>
+          ) : (
+            <div>
+              <label className="label" htmlFor="date">Data</label>
+              <input id="date" type="date" className="input" value={date} onChange={(e) => setDate(e.target.value)} />
+            </div>
+          )}
         </div>
       </section>
 
@@ -273,6 +305,27 @@ export function ExpenseForm({
         )}
       </section>
 
+      {fixed && (
+        <section className="card space-y-3 p-5 text-sm text-muted">
+          <p className="flex items-start gap-2">
+            <Icon name="repeat" className="mt-0.5 h-4 w-4 shrink-0" />
+            <span>
+              É lançada automaticamente no <b className="text-ink">dia 1 de cada mês</b>, a partir de{" "}
+              <b className="text-ink">{monthLabel(date)}</b>. Se este mês já a registaste à mão, começa no próximo.
+            </span>
+          </p>
+          {d.id && (
+            <label className="flex cursor-pointer items-center justify-between gap-3 rounded-2xl bg-soft p-3 font-semibold text-ink">
+              <span>
+                Ativa
+                <span className="block text-xs font-medium text-muted">Desliga para pausar sem apagar</span>
+              </span>
+              <input type="checkbox" className="h-5 w-5 accent-[var(--accent)]" checked={active} onChange={(e) => setActive(e.target.checked)} />
+            </label>
+          )}
+        </section>
+      )}
+
       {erro && (
         <p className="rounded-2xl border border-danger/30 bg-danger/10 px-4 py-3 text-sm font-medium text-danger">{erro}</p>
       )}
@@ -281,7 +334,22 @@ export function ExpenseForm({
         {busy ? "A guardar…" : submitLabel}
       </button>
 
-      {d.id && (
+      {d.id && fixed && (
+        <ConfirmButton
+          title="Apagar despesa fixa?"
+          message={`"${description || "Esta despesa fixa"}" deixa de ser lançada. As despesas já lançadas nos meses anteriores ficam.`}
+          action={async () => {
+            await db.removeRecurring(d.id!);
+            toast("Despesa fixa apagada");
+            router.push(backHref);
+          }}
+          className="btn btn-ghost-danger w-full"
+        >
+          <Icon name="trash" className="h-4 w-4" /> Apagar despesa fixa
+        </ConfirmButton>
+      )}
+
+      {d.id && !fixed && (
         <ConfirmButton
           title="Apagar despesa?"
           message={`"${description || "Esta despesa"}" vai ser apagada${d.file ? ", juntamente com a fatura anexada" : ""}. Não dá para desfazer.`}
@@ -297,4 +365,11 @@ export function ExpenseForm({
       )}
     </form>
   );
+}
+
+/** Mês atual + 11 seguintes (e o mês guardado, se for anterior). */
+function startOptions(selected: string) {
+  const cur = currentMonth();
+  const opts = Array.from({ length: 12 }, (_, i) => shiftMonth(cur, i));
+  return selected && !opts.includes(selected) ? [selected, ...opts] : opts;
 }

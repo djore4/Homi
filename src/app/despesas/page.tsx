@@ -42,7 +42,12 @@ function DespesasInner() {
           {data ? money(data.filter((e) => monthKey(e.date) === month && matches(e, filter)).reduce((s, e) => s + e.amount, 0)) : "…"}
         </h1>
       </div>
-      <MonthSwitcher month={month} base="/despesas/" keep={filter === "todas" ? {} : { ver: filter }} />
+      <div className="flex items-center gap-2">
+        <Link href="/despesas/fixas/" className="chip !py-1.5 hover:text-ink">
+          <Icon name="repeat" className="h-3.5 w-3.5" /> Fixas
+        </Link>
+        <MonthSwitcher month={month} base="/despesas/" keep={filter === "todas" ? {} : { ver: filter }} />
+      </div>
       <div className="seg w-full" role="group" aria-label="Filtrar despesas">
         {FILTERS.map((f) => (
           <Link
@@ -134,6 +139,12 @@ function DespesasInner() {
                                 : e.splitPct === 0
                                   ? `tudo por conta de ${USERS[e.paidBy === "a" ? "b" : "a"].name}`
                                   : `${e.splitPct}/${100 - e.splitPct}`}
+                              </>
+                            )}
+                            {e.source === "fixa" && (
+                              <>
+                                <span className="opacity-50">·</span>
+                                <Icon name="repeat" className="h-3.5 w-3.5" aria-label="Despesa fixa" />
                               </>
                             )}
                             {e.file && (
