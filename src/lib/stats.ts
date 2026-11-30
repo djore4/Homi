@@ -27,11 +27,13 @@ export function trend(expenses: Expense[], endMonth: string, months = 6) {
 
 /**
  * Saldo entre A e B. Positivo => B deve a A.
+ * Despesas da conta conjunta não contam.
  * O pagador adianta o total; a sua parte é splitPct, o resto é dívida do outro.
  */
 export function balance(expenses: Expense[], settlements: Settlement[]) {
   let aIsOwed = 0;
   for (const e of expenses) {
+    if (e.paidBy === "joint") continue; // conta conjunta: não gera dívida entre os dois
     const owedByOther = e.amount * (1 - e.splitPct / 100);
     aIsOwed += e.paidBy === "a" ? owedByOther : -owedByOther;
   }
@@ -45,4 +47,16 @@ export function whoOwes(bal: number): { debtor: UserId; creditor: UserId; amount
   return bal > 0
     ? { debtor: "b", creditor: "a", amount: bal }
     : { debtor: "a", creditor: "b", amount: -bal };
+}
+
+/** Total do mês separado em conta conjunta vs. pago por um dos dois. */
+export function monthSplitBySource(expenses: Expense[], month: string) {
+  let joint = 0;
+  let personal = 0;
+  for (const e of expenses) {
+    if (monthKey(e.date) !== month) continue;
+    if (e.paidBy === "joint") joint += e.amount;
+    else personal += e.amount;
+  }
+  return { joint: round2(joint), personal: round2(personal) };
 }

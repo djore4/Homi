@@ -4,7 +4,7 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { db } from "@/lib/db";
-import { balance, byCategory, monthTotal, trend, whoOwes } from "@/lib/stats";
+import { balance, byCategory, monthSplitBySource, monthTotal, trend, whoOwes } from "@/lib/stats";
 import { currentMonth, money, monthLabel, shiftMonth } from "@/lib/format";
 import { CATEGORIES } from "@/lib/categories";
 import { other } from "@/lib/users";
@@ -46,6 +46,7 @@ function HomeInner() {
   const cats = byCategory(expenses, month);
   const top = cats[0];
   const bal = whoOwes(balance(expenses, settlements));
+  const bySource = monthSplitBySource(expenses, month);
   const count = expenses.filter((e) => e.date.startsWith(month)).length;
 
   async function settle(from: UserId, amount: number) {
@@ -78,6 +79,18 @@ function HomeInner() {
           <div className="pointer-events-none absolute -bottom-20 right-16 h-40 w-40 rounded-full bg-white/5" />
           <p className="text-sm font-medium opacity-85">Gasto total no mês</p>
           <p className="tnum mt-1 text-[2.6rem] font-extrabold leading-tight tracking-tight">{money(total)}</p>
+          {bySource.joint > 0 && (
+            <div className="mt-3 grid grid-cols-2 gap-2 text-sm">
+              <Link href={`/despesas/?mes=${month}&ver=partilhadas`} className="rounded-2xl bg-white/12 px-3 py-2 backdrop-blur transition hover:bg-white/20">
+                <span className="block text-xs opacity-80">Entre nós</span>
+                <span className="tnum font-bold">{money(bySource.personal)}</span>
+              </Link>
+              <Link href={`/despesas/?mes=${month}&ver=conjunta`} className="rounded-2xl bg-white/12 px-3 py-2 backdrop-blur transition hover:bg-white/20">
+                <span className="block text-xs opacity-80">🏦 Conta conjunta</span>
+                <span className="tnum font-bold">{money(bySource.joint)}</span>
+              </Link>
+            </div>
+          )}
           <div className="mt-4 flex flex-wrap gap-2 text-xs font-semibold">
             <span className="rounded-full bg-white/15 px-3 py-1.5 backdrop-blur">≈ {money(total / 2)} por pessoa</span>
             <span className="rounded-full bg-white/15 px-3 py-1.5 backdrop-blur">

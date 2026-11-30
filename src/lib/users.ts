@@ -23,3 +23,6 @@ export async function household(): Promise<Household> {
     },
   };
 }
+
+/** Conta conjunta: aparece como "pagador" mas não entra na conta corrente. */
+export const JOINT = { name: "Conta conjunta", color: "#5b7083", emoji: "🏦" } as const;

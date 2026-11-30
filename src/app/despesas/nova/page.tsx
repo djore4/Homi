@@ -50,7 +50,7 @@ function NovaInner() {
           date,
           description,
           category,
-          paidBy: pb === "a" || pb === "b" ? pb : slot,
+          paidBy: pb === "a" || pb === "b" || pb === "joint" ? pb : slot,
           splitPct: split ? Number(split) : undefined,
         }} />
     </div>

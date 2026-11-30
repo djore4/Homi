@@ -5,8 +5,8 @@ import { useRouter } from "next/navigation";
 import { CATEGORIES, CATEGORY_KEYS } from "@/lib/categories";
 import { db } from "@/lib/db";
 import { money } from "@/lib/format";
-import type { Category, UserId } from "@/lib/types";
-import { other, type Household } from "@/lib/users";
+import type { Category, Payer, UserId } from "@/lib/types";
+import { JOINT, other, type Household } from "@/lib/users";
 import { Avatar } from "./Avatar";
 import { ConfirmButton } from "./DeleteButton";
 import { Icon } from "./Icons";
@@ -21,7 +21,7 @@ export interface ExpenseDefaults {
   amount?: string;
   date?: string;
   category?: string;
-  paidBy: UserId;
+  paidBy: Payer;
   splitPct?: number;
 }
 
@@ -46,7 +46,10 @@ export function ExpenseForm({
   const [category, setCategory] = useState<Category>(
     CATEGORY_KEYS.includes(d.category as Category) ? (d.category as Category) : "outros",
   );
-  const [paidBy, setPaidBy] = useState<UserId>(d.paidBy);
+  const [paidBy, setPaidBy] = useState<Payer>(d.paidBy);
+  const joint = paidBy === "joint";
+  // pagador "pessoal" usado nos cálculos da divisão (na conta conjunta não há divisão)
+  const payer: UserId = paidBy === "joint" ? "a" : paidBy;
   // a barra mostra sempre a parte da pessoa A (esquerda) vs B (direita); guardamos a parte de quem pagou
   const initial = d.splitPct ?? 50;
   const [aPct, setAPct] = useState(d.paidBy === "a" ? initial : 100 - initial);
@@ -55,8 +58,8 @@ export function ExpenseForm({
 
   const value = parseAmount(amount);
   const valid = value > 0;
-  const splitPct = paidBy === "a" ? aPct : 100 - aPct;
-  const debtor = other(paidBy);
+  const splitPct = joint ? 50 : payer === "a" ? aPct : 100 - aPct;
+  const debtor = other(payer);
   const owed = valid ? value * (1 - splitPct / 100) : 0;
   const aShare = valid ? (value * aPct) / 100 : 0;
   const bShare = valid ? value - aShare : 0;
@@ -170,14 +173,27 @@ export function ExpenseForm({
           <p className="label">Quem pagou</p>
           <div className="seg">
             {(["a", "b"] as UserId[]).map((u) => (
-              <button key={u} type="button" aria-pressed={paidBy === u} onClick={() => setPaidBy(u)} className="!py-2.5">
+              <button key={u} type="button" aria-pressed={paidBy === u} onClick={() => setPaidBy(u)} className="min-w-0 !py-2.5">
                 <Avatar name={users[u].name} color={users[u].color} size="xs" />
-                {users[u].name}
+                <span className="truncate">{users[u].name}</span>
               </button>
             ))}
+            <button type="button" aria-pressed={joint} onClick={() => setPaidBy("joint")} className="min-w-0 !py-2.5">
+              <span aria-hidden>{JOINT.emoji}</span>
+              <span className="truncate">Conjunta</span>
+            </button>
           </div>
         </div>
 
+        {joint ? (
+          <p className="flex items-start gap-2 rounded-2xl bg-soft p-3 text-sm text-muted">
+            <Icon name="scale" className="mt-0.5 h-4 w-4 shrink-0" />
+            <span>
+              Paga da <b className="text-ink">conta conjunta</b>: conta para o total e as categorias, mas não mexe na
+              conta corrente entre os dois.
+            </span>
+          </p>
+        ) : (
         <div>
           <div className="mb-1 flex items-center justify-between">
             <label htmlFor="split" className="label !mb-0">Divisão</label>
@@ -249,11 +265,12 @@ export function ExpenseForm({
             ) : (
               <span>
                 <b className="text-ink">{users[debtor].name}</b> fica a dever{" "}
-                <b className="tnum text-ink">{money(owed)}</b> a <b className="text-ink">{users[paidBy].name}</b>.
+                <b className="tnum text-ink">{money(owed)}</b> a <b className="text-ink">{users[payer].name}</b>.
               </span>
             )}
           </p>
         </div>
+        )}
       </section>
 
       {erro && (

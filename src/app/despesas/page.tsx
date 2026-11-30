@@ -7,6 +7,7 @@ import { db } from "@/lib/db";
 import { CATEGORIES } from "@/lib/categories";
 import { currentMonth, dayHeading, money, monthKey } from "@/lib/format";
 import type { Expense } from "@/lib/types";
+import { JOINT } from "@/lib/users";
 import { useAsync } from "@/lib/useAsync";
 import { useHousehold } from "@/components/AppShell";
 import { Avatar } from "@/components/Avatar";
@@ -23,7 +24,10 @@ export default function Despesas() {
 }
 
 function DespesasInner() {
-  const mes = useSearchParams().get("mes") ?? "";
+  const sp = useSearchParams();
+  const mes = sp.get("mes") ?? "";
+  const ver = sp.get("ver");
+  const filter: Filter = ver === "partilhadas" || ver === "conjunta" ? ver : "todas";
   const month = /^\d{4}-\d{2}$/.test(mes) ? mes : currentMonth();
   const { users: USERS } = useHousehold();
   const { data, error } = useAsync(() => db.expenses(), []);
@@ -33,10 +37,24 @@ function DespesasInner() {
       <div>
         <p className="text-sm font-medium text-muted">Despesas</p>
         <h1 className="text-3xl font-bold tracking-tight">
-          {data ? money(data.filter((e) => monthKey(e.date) === month).reduce((s, e) => s + e.amount, 0)) : "…"}
+          {data ? money(data.filter((e) => monthKey(e.date) === month && matches(e, filter)).reduce((s, e) => s + e.amount, 0)) : "…"}
         </h1>
       </div>
-      <MonthSwitcher month={month} base="/despesas/" />
+      <MonthSwitcher month={month} base="/despesas/" keep={filter === "todas" ? {} : { ver: filter }} />
+      <div className="seg w-full" role="group" aria-label="Filtrar despesas">
+        {FILTERS.map((f) => (
+          <Link
+            key={f.key}
+            href={`/despesas/?${new URLSearchParams({ ...(mes ? { mes } : {}), ...(f.key === "todas" ? {} : { ver: f.key }) })}`}
+            aria-current={filter === f.key ? "page" : undefined}
+            className={`rounded-[0.8rem] px-2 py-2 text-center text-sm font-semibold transition ${
+              filter === f.key ? "bg-card text-ink shadow-[var(--shadow)]" : "text-muted"
+            }`}
+          >
+            {f.label}
+          </Link>
+        ))}
+      </div>
     </div>
   );
 
@@ -49,7 +67,7 @@ function DespesasInner() {
       </div>
     );
 
-  const rows = data.filter((e) => monthKey(e.date) === month);
+  const rows = data.filter((e) => monthKey(e.date) === month && matches(e, filter));
   const groups = new Map<string, Expense[]>();
   for (const e of rows) groups.set(e.date, [...(groups.get(e.date) ?? []), e]);
 
@@ -60,7 +78,9 @@ function DespesasInner() {
       {rows.length === 0 ? (
         <div className="card p-10 text-center">
           <div className="mx-auto mb-3 grid h-14 w-14 place-items-center rounded-2xl bg-soft text-2xl">🧾</div>
-          <p className="font-semibold">Sem despesas neste mês</p>
+          <p className="font-semibold">
+            {filter === "conjunta" ? "Sem despesas da conta conjunta" : filter === "partilhadas" ? "Sem despesas partilhadas" : "Sem despesas"} neste mês
+          </p>
           <p className="mb-5 text-sm text-muted">Quando registarem alguma, aparece aqui.</p>
           <Link href="/despesas/nova/" className="btn">
             <Icon name="plus" className="h-4 w-4" strokeWidth={2.6} /> Nova despesa
@@ -79,7 +99,7 @@ function DespesasInner() {
               <ul className="card divide-y divide-line overflow-hidden">
                 {list.map((e) => {
                   const c = CATEGORIES[e.category];
-                  const payer = USERS[e.paidBy];
+                  const joint = e.paidBy === "joint";
                   return (
                     <li key={e.id}>
                       <Link
@@ -95,16 +115,25 @@ function DespesasInner() {
                         <div className="min-w-0 flex-1">
                           <p className="truncate font-semibold">{e.description}</p>
                           <p className="mt-0.5 flex items-center gap-1.5 truncate text-xs text-muted">
-                            <Avatar name={payer.name} color={payer.color} size="xs" />
-                            {payer.name}
-                            <span className="opacity-50">·</span>
-                            {e.splitPct === 50
+                            {joint ? (
+                              <>
+                                <span aria-hidden>{JOINT.emoji}</span>
+                                {JOINT.name}
+                              </>
+                            ) : (
+                              <>
+                                <Avatar name={USERS[e.paidBy as "a" | "b"].name} color={USERS[e.paidBy as "a" | "b"].color} size="xs" />
+                                {USERS[e.paidBy as "a" | "b"].name}
+                                <span className="opacity-50">·</span>
+                                {e.splitPct === 50
                               ? "a meias"
                               : e.splitPct === 100
                                 ? "sem divisão"
                                 : e.splitPct === 0
                                   ? `tudo por conta de ${USERS[e.paidBy === "a" ? "b" : "a"].name}`
                                   : `${e.splitPct}/${100 - e.splitPct}`}
+                              </>
+                            )}
                             {e.file && (
                               <>
                                 <span className="opacity-50">·</span>
@@ -129,3 +158,12 @@ function DespesasInner() {
     </div>
   );
 }
+
+type Filter = "todas" | "partilhadas" | "conjunta";
+const FILTERS: { key: Filter; label: string }[] = [
+  { key: "todas", label: "Todas" },
+  { key: "partilhadas", label: "Entre nós" },
+  { key: "conjunta", label: "Conta conjunta" },
+];
+const matches = (e: Expense, f: Filter) =>
+  f === "todas" || (f === "conjunta" ? e.paidBy === "joint" : e.paidBy !== "joint");

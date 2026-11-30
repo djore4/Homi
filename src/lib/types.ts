@@ -1,5 +1,8 @@
 export type UserId = "a" | "b";
 
+/** Quem pagou: um dos dois (entra na conta corrente) ou a conta conjunta (só relatório). */
+export type Payer = UserId | "joint";
+
 export type Category =
   | "luz"
   | "gas"
@@ -43,8 +46,8 @@ export interface Expense {
   category: Category;
   amount: number; // EUR, total da fatura
   date: string; // ISO yyyy-mm-dd (data da fatura)
-  paidBy: UserId;
-  splitPct: number; // % suportada pelo pagador (50 = a meias)
+  paidBy: Payer;
+  splitPct: number; // % suportada pelo pagador (50 = a meias); ignorado na conta conjunta
   file?: string; // nome do ficheiro em data/uploads
   supplierNif?: string; // NIF do emitente (lido do QR da fatura)
   source: "manual" | "ia";
