@@ -6,6 +6,7 @@ import { supabaseBrowser } from "@/lib/supabase/client";
 import { getThemePref, setThemePref, type ThemePref } from "@/lib/theme";
 import { useInstall } from "@/lib/pwa";
 import { setMoneyHidden, useMoneyHidden } from "@/lib/privacy";
+import { COLOR_CHOICES, other } from "@/lib/users";
 import { useHousehold } from "./AppShell";
 import { Avatar } from "./Avatar";
 import { Icon, type IconName } from "./Icons";
@@ -125,6 +126,8 @@ export function ProfileMenu() {
             </button>
           </div>
 
+          <ColorPicker />
+
           <div className="border-t border-line p-3">
             <p className="label !mb-2 px-1">Aparência</p>
             <div className="seg">
@@ -160,6 +163,67 @@ export function ProfileMenu() {
       <Modal open={modal === "password"} onClose={() => setModal(null)} title="Alterar palavra-passe">
         <PasswordForm onDone={() => setModal(null)} />
       </Modal>
+    </div>
+  );
+}
+
+/** A tua cor: a da outra pessoa aparece bloqueada (a base de dados também o impede). */
+function ColorPicker() {
+  const { users, slot, refresh } = useHousehold();
+  const toast = useToast();
+  const [busy, setBusy] = useState<string | null>(null);
+  const mine = users[slot].color.toLowerCase();
+  const partner = users[other(slot)];
+  const taken = partner.color.toLowerCase();
+
+  async function pick(c: string) {
+    if (c === mine || c === taken || busy) return;
+    setBusy(c);
+    try {
+      await db.setMyColor(c);
+      await refresh();
+    } catch (err) {
+      console.error(err);
+      toast(String(err).includes("outra pessoa") ? `Essa cor é de ${partner.name}` : "Não foi possível mudar a cor");
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  return (
+    <div className="border-t border-line p-3">
+      <p className="label !mb-2 px-1">A tua cor</p>
+      <div className="grid grid-cols-5 gap-2 px-1" role="radiogroup" aria-label="A tua cor">
+        {COLOR_CHOICES.map((c) => {
+          const isMine = c === mine;
+          const isTaken = c === taken;
+          return (
+            <button
+              key={c}
+              type="button"
+              role="radio"
+              aria-checked={isMine}
+              aria-label={isTaken ? `Cor de ${partner.name}` : `Cor ${c}`}
+              title={isTaken ? `Cor de ${partner.name}` : undefined}
+              disabled={isTaken}
+              onClick={() => pick(c)}
+              className={`relative grid aspect-square place-items-center rounded-full text-xs font-bold text-white transition active:scale-95 ${
+                isMine ? "ring-2 ring-ink ring-offset-2 ring-offset-card" : ""
+              } ${isTaken ? "cursor-not-allowed opacity-35" : "hover:scale-105"}`}
+              style={{ background: `linear-gradient(140deg, ${c}, color-mix(in srgb, ${c} 65%, #000))` }}
+            >
+              {isMine ? (
+                busy ? "…" : <Icon name="check" className="h-4 w-4" strokeWidth={3} />
+              ) : isTaken ? (
+                (partner.name.trim()[0] ?? "?").toUpperCase()
+              ) : busy === c ? (
+                "…"
+              ) : null}
+            </button>
+          );
+        })}
+      </div>
+      <p className="mt-2 px-1 text-xs text-muted">Aparece nas despesas e no saldo, para os dois.</p>
     </div>
   );
 }
