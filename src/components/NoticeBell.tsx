@@ -85,7 +85,7 @@ export function NoticeBell() {
       </button>
 
       {open && (
-        <div className="anim-pop absolute right-0 top-[calc(100%+0.6rem)] z-40 w-[min(22rem,calc(100vw-2rem))] overflow-hidden rounded-3xl border border-line bg-card shadow-[var(--shadow-lg)]">
+        <div className="anim-pop fixed inset-x-4 top-[4.6rem] z-40 overflow-hidden rounded-3xl border border-line bg-card shadow-[var(--shadow-lg)] sm:absolute sm:inset-x-auto sm:right-0 sm:top-[calc(100%+0.6rem)] sm:w-[22rem]">
           <div className="flex items-center justify-between border-b border-line bg-soft/60 px-4 py-3">
             <p className="font-bold">Avisos</p>
             {unread.length > 0 && (
@@ -100,7 +100,7 @@ export function NoticeBell() {
               Nada a tratar. Os prazos dos contratos aparecem aqui 30 e 7 dias antes.
             </div>
           ) : (
-            <ul className="max-h-[70vh] divide-y divide-line overflow-y-auto">
+            <ul className="max-h-[min(70vh,calc(100dvh-12rem))] divide-y divide-line overflow-y-auto">
               {notices.map((n) => {
                 const isNew = !data?.dismissed.has(n.key);
                 return (
