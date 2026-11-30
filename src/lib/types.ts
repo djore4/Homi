@@ -50,8 +50,22 @@ export interface Expense {
   splitPct: number; // % suportada pelo pagador (50 = a meias); ignorado na conta conjunta
   file?: string; // nome do ficheiro em data/uploads
   supplierNif?: string; // NIF do emitente (lido do QR da fatura)
-  source: "manual" | "ia";
+  source: "manual" | "ia" | "fixa";
+  recurringId?: string; // lançada a partir de uma despesa fixa
   createdAt: string;
+}
+
+/** Despesa fixa mensal: lançada automaticamente no dia 1 de cada mês. */
+export interface RecurringExpense {
+  id: string;
+  description: string;
+  category: Category;
+  amount: number;
+  paidBy: Payer;
+  splitPct: number;
+  startMonth: string; // yyyy-mm
+  lastMonth?: string; // yyyy-mm, último mês lançado
+  active: boolean;
 }
 
 export interface Settlement {
