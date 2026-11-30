@@ -18,6 +18,7 @@ import { ConfirmButton } from "@/components/DeleteButton";
 import { Icon } from "@/components/Icons";
 import { MonthSwitcher } from "@/components/MonthSwitcher";
 import { ErrorCard, PageSkeleton } from "@/components/Skeleton";
+import { ExpenseList, parseFilter } from "@/components/ExpenseList";
 import { useToast } from "@/components/Toast";
 
 export default function Home() {
@@ -30,7 +31,9 @@ export default function Home() {
 
 function HomeInner() {
   useMoneyHidden(); // redesenha ao ligar/desligar o modo privado
-  const mes = useSearchParams().get("mes") ?? "";
+  const sp = useSearchParams();
+  const mes = sp.get("mes") ?? "";
+  const filter = parseFilter(sp.get("ver"));
   const month = /^\d{4}-\d{2}$/.test(mes) ? mes : currentMonth();
   const { users: USERS } = useHousehold();
   const toast = useToast();
@@ -62,13 +65,13 @@ function HomeInner() {
     <div className="space-y-5">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <p className="text-sm font-medium text-muted">Resumo</p>
+          <p className="text-sm font-medium text-muted">Despesas</p>
           <h1 className="text-3xl font-bold tracking-tight first-letter:uppercase">
             {new Date(month + "-15").toLocaleDateString("pt-PT", { month: "long" })}{" "}
             <span className="font-medium text-muted">{month.slice(0, 4)}</span>
           </h1>
         </div>
-        <MonthSwitcher month={month} base="/" />
+        <MonthSwitcher month={month} base="/" keep={filter === "todas" ? {} : { ver: filter }} />
       </div>
 
       <div className="grid gap-4 md:grid-cols-5">
@@ -83,11 +86,11 @@ function HomeInner() {
           <p className="tnum mt-1 text-[2.6rem] font-extrabold leading-tight tracking-tight">{money(total)}</p>
           {bySource.joint > 0 && (
             <div className="mt-3 grid grid-cols-2 gap-2 text-sm">
-              <Link href={`/despesas/?mes=${month}&ver=partilhadas`} className="rounded-2xl bg-white/12 px-3 py-2 backdrop-blur transition hover:bg-white/20">
+              <Link href={`/?mes=${month}&ver=partilhadas#despesas`} className="rounded-2xl bg-white/12 px-3 py-2 backdrop-blur transition hover:bg-white/20">
                 <span className="block text-xs opacity-80">Entre nós</span>
                 <span className="tnum font-bold">{money(bySource.personal)}</span>
               </Link>
-              <Link href={`/despesas/?mes=${month}&ver=conjunta`} className="rounded-2xl bg-white/12 px-3 py-2 backdrop-blur transition hover:bg-white/20">
+              <Link href={`/?mes=${month}&ver=conjunta#despesas`} className="rounded-2xl bg-white/12 px-3 py-2 backdrop-blur transition hover:bg-white/20">
                 <span className="block text-xs opacity-80">🏦 Conta conjunta</span>
                 <span className="tnum font-bold">{money(bySource.joint)}</span>
               </Link>
@@ -194,6 +197,8 @@ function HomeInner() {
           <TrendChart data={trend(expenses, month)} selected={month} />
         </section>
       </div>
+
+      {expenses.length > 0 && <ExpenseList expenses={expenses} month={month} filter={filter} />}
     </div>
   );
 }

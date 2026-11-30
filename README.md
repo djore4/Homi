@@ -4,11 +4,13 @@ App doméstica para duas pessoas: despesas partilhadas, conta corrente e listas.
 
 ## Funcionalidades (rascunho v0.1)
 
-1. **Despesas** – anexas a fatura (PDF/foto, guardada no Supabase Storage) e preenches fornecedor, categoria, valor e data. Resumo mensal com total, variação vs. mês anterior, gastos por categoria e tendência de 6 meses.
+1. **Despesas** (página inicial: resumo do mês em cima, lista de despesas no fim) – anexas a fatura (PDF/foto, guardada no Supabase Storage) e preenches fornecedor, categoria, valor e data. Resumo mensal com total, variação vs. mês anterior, gastos por categoria e tendência de 6 meses.
 2. **Conta corrente + Splitwise** – cada despesa tem pagador e divisão (por defeito 50/50); o saldo "quem deve quanto a quem" é calculado na app e a despesa pode ser lançada no Splitwise via API.
    **Despesas fixas** (`/despesas/fixas/`): modelos mensais (renda, internet…) lançados automaticamente no dia 1 pela função `casa_launch_recurring()`, chamada todos os dias pelo pg_cron (`casa-recurring-daily`) e quando a app abre; recupera meses em falta e nunca lança duas vezes o mesmo mês.
    Uma despesa também pode ser paga pela **conta conjunta**: entra no total, nas categorias e na tendência, mas não na conta corrente. A lista de despesas filtra por *Todas / Entre nós / Conta conjunta*.
 3. **Investimentos** (todos os membros) – PPR (entregas com unidades + cotação, partilhado com a tabela `am_ppr` do Asset Manager) e carteira Trading 212. Tudo passa pela edge function `casa-invest` (`supabase/functions/`), que valida o login e se o email está em `casa_members`; as chaves da T212 ficam nos secrets do Supabase.
+5. **Contratos** (separador próprio) – contratos e fidelizações com data de fim, renovação automática e pré-aviso; a app calcula a data limite para cancelar/negociar, compara o preço contratado com as faturas do mesmo NIF e mostra os compromissos mensais. As despesas fixas vivem aqui também.
+6. **Avisos** – sino no topo com prazos de contratos (30 e 7 dias antes, prazo ultrapassado, fidelização terminada), aumentos de fatura ≥5% e despesas fixas lançadas no mês. Quem já viu fica em `casa_notice_dismissed` (por pessoa, sincroniza entre dispositivos).
 4. **Listas** – criar, editar e apagar listas (supermercado, Natal, pendentes…) com itens que se marcam/editam/removem. Colar várias linhas cria vários itens.
 
 ## Correr localmente

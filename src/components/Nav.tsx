@@ -5,8 +5,8 @@ import { usePathname } from "next/navigation";
 import { Icon, Logo, type IconName } from "./Icons";
 
 const ITEMS: { href: string; label: string; icon: IconName }[] = [
-  { href: "/", label: "Resumo", icon: "chart" },
-  { href: "/despesas/", label: "Despesas", icon: "receipt" },
+  { href: "/", label: "Despesas", icon: "receipt" },
+  { href: "/contratos/", label: "Contratos", icon: "contract" },
   { href: "/listas/", label: "Listas", icon: "list" },
   { href: "/investimentos/", label: "Investimentos", icon: "trend" },
 ];
@@ -17,7 +17,9 @@ export function Nav() {
   const path = raw.replace(/\/$/, "") || "/";
   const active = (href: string) => {
     const h = href.replace(/\/$/, "") || "/";
-    return h === "/" ? path === "/" : path.startsWith(h);
+    // o separador Despesas é a página inicial e também cobre /despesas/nova, /despesas/editar…
+    if (h === "/") return path === "/" || path.startsWith("/despesas");
+    return path.startsWith(h);
   };
   return (
     <>
@@ -47,7 +49,7 @@ export function Nav() {
         <Link href="/despesas/nova/" className="btn mt-6">
           <Icon name="plus" className="h-4 w-4" strokeWidth={2.6} /> Nova despesa
         </Link>
-        <p className="mt-auto px-2 text-xs text-muted">Despesas e listas partilhadas</p>
+        <p className="mt-auto px-2 text-xs text-muted">Despesas, contratos e listas partilhadas</p>
       </nav>
 
       {/* telemóvel: barra em baixo */}

@@ -12,6 +12,7 @@ import { registerServiceWorker } from "@/lib/pwa";
 import type { UserId } from "@/lib/types";
 import { Fab, Nav } from "./Nav";
 import { Logo } from "./Icons";
+import { NoticeBell } from "./NoticeBell";
 import { ProfileMenu } from "./ProfileMenu";
 import { ToastProvider } from "./Toast";
 
@@ -109,7 +110,7 @@ function Shell({ children }: { children: React.ReactNode }) {
   if (!hh || !me || onLogin) return <Splash />;
 
   const ctx: AppCtx = { ...hh, slot: me.slot, email: me.email, refresh: load };
-  const hideFab = path.startsWith("/despesas/nova") || path.startsWith("/despesas/editar") || path.startsWith("/listas") || path.startsWith("/investimentos");
+  const hideFab = path.startsWith("/despesas/nova") || path.startsWith("/despesas/editar") || path.startsWith("/listas") || path.startsWith("/investimentos") || path.startsWith("/contratos");
 
   return (
     <Ctx.Provider value={ctx}>
@@ -124,7 +125,10 @@ function Shell({ children }: { children: React.ReactNode }) {
             <p className="hidden text-sm text-muted md:block">
               {greeting()}, <b className="font-semibold text-ink">{hh.users[me.slot].name}</b>
             </p>
-            <ProfileMenu />
+            <div className="flex items-center gap-2">
+              <NoticeBell />
+              <ProfileMenu />
+            </div>
           </div>
         </header>
         <main key={path} className="enter mx-auto max-w-5xl px-4 pb-36 pt-6 md:px-8 md:pb-14">

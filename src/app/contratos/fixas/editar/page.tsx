@@ -24,7 +24,7 @@ function Inner() {
 
   return (
     <div className="mx-auto max-w-xl space-y-5">
-      <BackButton href="/despesas/fixas/" label="Despesas fixas" />
+      <BackButton href="/contratos/" label="Contratos" />
       <div>
         <h1 className="text-3xl font-bold tracking-tight">Editar despesa fixa</h1>
         <p className="text-sm text-muted">As alterações valem para os próximos meses; as já lançadas não mudam.</p>
