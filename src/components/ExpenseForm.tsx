@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { CATEGORIES, CATEGORY_KEYS } from "@/lib/categories";
 import { db } from "@/lib/db";
@@ -25,6 +26,8 @@ export interface ExpenseDefaults {
   splitPct?: number;
   /** só em despesas fixas */
   active?: boolean;
+  /** despesa que já pertence a uma despesa fixa */
+  recurringId?: string;
 }
 
 const parseAmount = (s: string) => Number(s.replace(/\s/g, "").replace(",", "."));
@@ -52,6 +55,7 @@ export function ExpenseForm({
     d.date ?? (fixed ? (today.endsWith("-01") ? currentMonth() : shiftMonth(currentMonth(), 1)) : today),
   );
   const [active, setActive] = useState(d.active ?? true);
+  const [repeat, setRepeat] = useState(false);
   const backHref = fixed ? "/despesas/fixas/" : "/despesas/";
   const [category, setCategory] = useState<Category>(
     CATEGORY_KEYS.includes(d.category as Category) ? (d.category as Category) : "outros",
@@ -97,9 +101,11 @@ export function ExpenseForm({
         router.push(backHref);
         return;
       }
-      if (d.id) await db.updateExpense(d.id, data);
-      else await db.addExpense({ ...data, file: d.file, supplierNif: d.nif, source: d.description || d.amount ? "ia" : "manual" });
-      toast(d.id ? "Alterações guardadas" : "Despesa registada");
+      let id = d.id;
+      if (id) await db.updateExpense(id, data);
+      else id = await db.addExpense({ ...data, file: d.file, supplierNif: d.nif, source: d.description || d.amount ? "ia" : "manual" });
+      if (repeat && !d.recurringId) await db.makeRecurringFrom(id, data);
+      toast(repeat ? "Guardada e marcada como fixa" : d.id ? "Alterações guardadas" : "Despesa registada");
       router.push("/despesas/");
     } catch (err) {
       console.error(err);
@@ -304,6 +310,44 @@ export function ExpenseForm({
         </div>
         )}
       </section>
+
+      {!fixed &&
+        (d.recurringId ? (
+          <section className="card flex items-center gap-3 p-4 text-sm">
+            <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-accent-soft text-accent">
+              <Icon name="repeat" className="h-4 w-4" />
+            </span>
+            <span className="flex-1 text-muted">
+              Faz parte de uma <b className="text-ink">despesa fixa</b>. Mudar aqui só altera este mês.
+            </span>
+            <Link href={`/despesas/fixas/editar/?id=${d.recurringId}`} className="chip hover:text-ink">
+              Gerir
+            </Link>
+          </section>
+        ) : (
+          <label className="card flex cursor-pointer items-center gap-3 p-4">
+            <span className={`grid h-9 w-9 shrink-0 place-items-center rounded-xl ${repeat ? "bg-accent-soft text-accent" : "bg-soft text-muted"}`}>
+              <Icon name="repeat" className="h-4 w-4" />
+            </span>
+            <span className="flex-1 text-sm font-semibold">
+              Repetir todos os meses
+              <span className="block text-xs font-medium text-muted">
+                {repeat
+                  ? `Lançada sozinha no dia 1, a partir de ${monthLabel(shiftMonth((date || today).slice(0, 7), 1))}${
+                      (date || today).slice(0, 7) < currentMonth() ? " (e os meses em falta até agora)" : ""
+                    }.`
+                  : "Renda, internet, ginásio… valores que não mudam."}
+              </span>
+            </span>
+            <input
+              type="checkbox"
+              role="switch"
+              className="h-5 w-5 accent-[var(--accent)]"
+              checked={repeat}
+              onChange={(e) => setRepeat(e.target.checked)}
+            />
+          </label>
+        ))}
 
       {fixed && (
         <section className="card space-y-3 p-5 text-sm text-muted">

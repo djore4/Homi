@@ -132,9 +132,9 @@ export const db = {
     const { data } = await s.from("casa_expenses").select("*").eq("id", id).maybeSingle();
     return data ? toExpense(data) : null;
   },
-  async addExpense(e: Omit<Expense, "id" | "createdAt">) {
+  async addExpense(e: Omit<Expense, "id" | "createdAt">): Promise<string> {
     const s = supabaseBrowser();
-    check(
+    const row = check(
       await s.from("casa_expenses").insert({
         description: e.description,
         category: e.category,
@@ -145,9 +145,10 @@ export const db = {
         file_path: e.file ?? null,
         supplier_nif: e.supplierNif ?? null,
         source: e.source,
-      }),
+      }).select("id").single(),
       "addExpense",
     );
+    return (row as any).id;
   },
   /** Última despesa deste fornecedor (pelo NIF): serve para pré-preencher a próxima. */
   async lastBySupplierNif(nif: string): Promise<Expense | null> {
@@ -199,6 +200,25 @@ export const db = {
   async updateRecurring(id: string, e: Partial<RecurringInput>) {
     const s = supabaseBrowser();
     check(await s.from("casa_recurring").update(recurringRow(e)).eq("id", id), "updateRecurring");
+    launched = null;
+    await launchOnce();
+  },
+  /**
+   * Transforma uma despesa existente em fixa: cria o modelo com os mesmos dados, dá o mês dela
+   * como já lançado e liga-a ao modelo. Os meses seguintes (até ao atual) são lançados logo.
+   */
+  async makeRecurringFrom(expenseId: string, e: Omit<RecurringInput, "startMonth" | "active"> & { date: string }) {
+    const s = supabaseBrowser();
+    const month = e.date.slice(0, 7);
+    const row = check(
+      await s
+        .from("casa_recurring")
+        .insert({ ...recurringRow({ ...e, startMonth: month, active: true }), last_month: `${month}-01` })
+        .select("id")
+        .single(),
+      "makeRecurringFrom",
+    );
+    check(await s.from("casa_expenses").update({ recurring_id: (row as any).id }).eq("id", expenseId), "linkRecurring");
     launched = null;
     await launchOnce();
   },

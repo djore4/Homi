@@ -49,6 +49,7 @@ function EditarInner() {
             category: e.category,
             paidBy: e.paidBy,
             splitPct: e.splitPct,
+            recurringId: e.recurringId,
           }}
         />
       )}

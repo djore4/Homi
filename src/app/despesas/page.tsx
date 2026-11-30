@@ -141,7 +141,7 @@ function DespesasInner() {
                                   : `${e.splitPct}/${100 - e.splitPct}`}
                               </>
                             )}
-                            {e.source === "fixa" && (
+                            {e.recurringId && (
                               <>
                                 <span className="opacity-50">·</span>
                                 <Icon name="repeat" className="h-3.5 w-3.5" aria-label="Despesa fixa" />
