@@ -4,10 +4,14 @@ import { currentMonth, monthLabel, shiftMonth } from "@/lib/format";
 const short = (m: string) => `${monthLabel(m, false).replace(".", "")} ${m.slice(0, 4)}`;
 import { Icon } from "./Icons";
 
-export function MonthSwitcher({ month, base }: { month: string; base: string }) {
+/** `keep`: outros parâmetros da query a manter ao mudar de mês (ex.: filtro). */
+export function MonthSwitcher({ month, base, keep = {} }: { month: string; base: string; keep?: Record<string, string> }) {
   const cur = currentMonth();
   const isCur = month === cur;
-  const href = (m: string) => (m === cur ? base : `${base}?mes=${m}`);
+  const href = (m: string) => {
+    const q = new URLSearchParams({ ...(m === cur ? {} : { mes: m }), ...keep }).toString();
+    return q ? `${base}?${q}` : base;
+  };
   return (
     <div className="flex items-center gap-2">
       <div className="inline-flex items-center gap-0.5 rounded-full border border-line bg-card p-1 shadow-[var(--shadow)]">
@@ -25,7 +29,7 @@ export function MonthSwitcher({ month, base }: { month: string; base: string }) 
         </Link>
       </div>
       {!isCur && (
-        <Link href={base} className="chip !py-1.5 hover:text-ink">
+        <Link href={href(cur)} className="chip !py-1.5 hover:text-ink">
           Hoje
         </Link>
       )}
