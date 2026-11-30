@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { Order } from "@/lib/invest";
-import { cur, fmtNum, pct } from "@/lib/investFormat";
+import { cur, fmtNum, pct, qty } from "@/lib/investFormat";
 
 const H = 240;
 const PAD = { top: 16, right: 12, bottom: 24, left: 12 };
@@ -149,7 +149,7 @@ export function PriceChart({
             stroke="var(--card)"
             strokeWidth={1.5}
           >
-            <title>{`${m.side === "BUY" ? "Compra" : "Venda"} ${fmtNum(m.q, 4)} a ${cur(m.price, currency)}`}</title>
+            <title>{`${m.side === "BUY" ? "Compra" : "Venda"} ${qty(m.q)} a ${cur(m.price, currency)}`}</title>
           </circle>
         ))}
 

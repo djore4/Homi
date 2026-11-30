@@ -5,6 +5,7 @@ import { db } from "@/lib/db";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import { getThemePref, setThemePref, type ThemePref } from "@/lib/theme";
 import { useInstall } from "@/lib/pwa";
+import { setMoneyHidden, useMoneyHidden } from "@/lib/privacy";
 import { useHousehold } from "./AppShell";
 import { Avatar } from "./Avatar";
 import { Icon, type IconName } from "./Icons";
@@ -26,6 +27,7 @@ export function ProfileMenu() {
   const toast = useToast();
   const [theme, setTheme] = useState<ThemePref>("system");
   const ref = useRef<HTMLDivElement>(null);
+  const hideMoney = useMoneyHidden();
 
   useEffect(() => setTheme(getThemePref()), []);
   useEffect(() => {
@@ -92,6 +94,35 @@ export function ProfileMenu() {
             ) : (
               <MenuItem icon="download" label="Instalar app" hint="ecrã principal" onClick={onInstall} />
             )}
+          </div>
+
+          <div className="border-t border-line p-2">
+            <button
+              type="button"
+              role="menuitemcheckbox"
+              aria-checked={hideMoney}
+              onClick={() => {
+                setMoneyHidden(!hideMoney);
+                toast(hideMoney ? "Valores visíveis" : "Valores ocultos");
+              }}
+              className="flex w-full items-center gap-3 rounded-2xl px-3 py-2.5 text-left text-sm font-semibold transition hover:bg-soft"
+            >
+              <span className="grid h-8 w-8 place-items-center rounded-xl bg-soft">
+                <Icon name={hideMoney ? "eyeOff" : "eye"} className="h-4 w-4" />
+              </span>
+              <span className="flex-1">
+                Ocultar valores
+                <span className="block text-xs font-medium text-muted">Mostra só percentagens</span>
+              </span>
+              <span
+                aria-hidden
+                className={`relative h-6 w-10 shrink-0 rounded-full transition-colors ${hideMoney ? "bg-accent" : "bg-line"}`}
+              >
+                <span
+                  className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all ${hideMoney ? "left-[1.125rem]" : "left-0.5"}`}
+                />
+              </span>
+            </button>
           </div>
 
           <div className="border-t border-line p-3">

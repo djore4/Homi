@@ -1,9 +1,14 @@
+import { MASK, moneyHidden } from "./privacy";
+
 const eur = new Intl.NumberFormat("pt-PT", {
   style: "currency",
   currency: "EUR",
 });
 
-export const money = (n: number) => eur.format(n);
+/** Valor em euros; mascarado quando o modo privado está ligado. */
+export const money = (n: number) => (moneyHidden() ? `${MASK} €` : eur.format(n));
+/** Sempre visível (ex.: formulários onde se está a escrever o valor). */
+export const moneyRaw = (n: number) => eur.format(n);
 
 export const monthKey = (iso: string) => iso.slice(0, 7); // yyyy-mm
 
