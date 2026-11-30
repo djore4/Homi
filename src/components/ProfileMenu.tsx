@@ -23,7 +23,7 @@ export function ProfileMenu() {
   const { users, slot, email } = useHousehold();
   const me = users[slot];
   const [open, setOpen] = useState(false);
-  const [modal, setModal] = useState<"name" | "password" | "install" | null>(null);
+  const [modal, setModal] = useState<"name" | "color" | "password" | "install" | null>(null);
   const { state: installState, install } = useInstall();
   const toast = useToast();
   const [theme, setTheme] = useState<ThemePref>("system");
@@ -50,7 +50,7 @@ export function ProfileMenu() {
     } else openModal("install");
   }
 
-  const openModal = (m: "name" | "password" | "install") => {
+  const openModal = (m: "name" | "color" | "password" | "install") => {
     setOpen(false);
     setModal(m);
   };
@@ -84,6 +84,12 @@ export function ProfileMenu() {
 
           <div className="p-2">
             <MenuItem icon="pencil" label="Alterar nome" hint={me.name} onClick={() => openModal("name")} />
+            <MenuItem
+              icon="palette"
+              label="Alterar cor"
+              hint={<span className="block h-4 w-4 rounded-full" style={{ background: me.color }} aria-hidden />}
+              onClick={() => openModal("color")}
+            />
             <MenuItem icon="lock" label="Alterar palavra-passe" onClick={() => openModal("password")} />
             {installState === "installed" ? (
               <div className="flex items-center gap-3 rounded-2xl px-3 py-2.5 text-sm font-semibold text-muted">
@@ -126,8 +132,6 @@ export function ProfileMenu() {
             </button>
           </div>
 
-          <ColorPicker />
-
           <div className="border-t border-line p-3">
             <p className="label !mb-2 px-1">Aparência</p>
             <div className="seg">
@@ -157,6 +161,9 @@ export function ProfileMenu() {
       <Modal open={modal === "name"} onClose={() => setModal(null)} title="Alterar nome">
         <NameForm onDone={() => setModal(null)} />
       </Modal>
+      <Modal open={modal === "color"} onClose={() => setModal(null)} title="Alterar cor">
+        <ColorForm onDone={() => setModal(null)} />
+      </Modal>
       <Modal open={modal === "install"} onClose={() => setModal(null)} title="Instalar a app">
         <InstallHelp ios={installState === "ios"} onDone={() => setModal(null)} />
       </Modal>
@@ -167,64 +174,73 @@ export function ProfileMenu() {
   );
 }
 
-/** A tua cor: a da outra pessoa aparece bloqueada (a base de dados também o impede). */
-function ColorPicker() {
+/** Escolher a cor: pré-visualiza, e só grava ao carregar em Guardar. A da outra pessoa está bloqueada. */
+function ColorForm({ onDone }: { onDone: () => void }) {
   const { users, slot, refresh } = useHousehold();
   const toast = useToast();
-  const [busy, setBusy] = useState<string | null>(null);
   const mine = users[slot].color.toLowerCase();
   const partner = users[other(slot)];
   const taken = partner.color.toLowerCase();
+  const [sel, setSel] = useState(mine);
+  const [busy, setBusy] = useState(false);
+  const [erro, setErro] = useState("");
 
-  async function pick(c: string) {
-    if (c === mine || c === taken || busy) return;
-    setBusy(c);
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    if (sel === mine) return onDone();
+    setBusy(true);
     try {
-      await db.setMyColor(c);
+      await db.setMyColor(sel);
       await refresh();
+      toast("Cor atualizada");
+      onDone();
     } catch (err) {
       console.error(err);
-      toast(String(err).includes("outra pessoa") ? `Essa cor é de ${partner.name}` : "Não foi possível mudar a cor");
-    } finally {
-      setBusy(null);
+      setErro(String(err).includes("outra pessoa") ? `Essa cor é de ${partner.name}.` : "Não foi possível guardar a cor.");
+      setBusy(false);
     }
   }
 
   return (
-    <div className="border-t border-line p-3">
-      <p className="label !mb-2 px-1">A tua cor</p>
-      <div className="grid grid-cols-5 gap-2 px-1" role="radiogroup" aria-label="A tua cor">
+    <form onSubmit={submit} className="space-y-4">
+      <div className="flex justify-center">
+        <Avatar name={users[slot].name} color={sel} size="lg" />
+      </div>
+      <div className="grid grid-cols-5 justify-items-center gap-3" role="radiogroup" aria-label="Cor">
         {COLOR_CHOICES.map((c) => {
-          const isMine = c === mine;
+          const isSel = c === sel;
           const isTaken = c === taken;
           return (
             <button
               key={c}
               type="button"
               role="radio"
-              aria-checked={isMine}
+              aria-checked={isSel}
               aria-label={isTaken ? `Cor de ${partner.name}` : `Cor ${c}`}
               title={isTaken ? `Cor de ${partner.name}` : undefined}
               disabled={isTaken}
-              onClick={() => pick(c)}
-              className={`relative grid aspect-square place-items-center rounded-full text-xs font-bold text-white transition active:scale-95 ${
-                isMine ? "ring-2 ring-ink ring-offset-2 ring-offset-card" : ""
-              } ${isTaken ? "cursor-not-allowed opacity-35" : "hover:scale-105"}`}
+              onClick={() => {
+                setSel(c);
+                setErro("");
+              }}
+              className={`grid h-11 w-11 place-items-center rounded-full text-xs font-bold text-white transition active:scale-95 ${
+                isSel ? "ring-2 ring-ink ring-offset-2 ring-offset-card" : ""
+              } ${isTaken ? "cursor-not-allowed opacity-30" : ""}`}
               style={{ background: `linear-gradient(140deg, ${c}, color-mix(in srgb, ${c} 65%, #000))` }}
             >
-              {isMine ? (
-                busy ? "…" : <Icon name="check" className="h-4 w-4" strokeWidth={3} />
-              ) : isTaken ? (
-                (partner.name.trim()[0] ?? "?").toUpperCase()
-              ) : busy === c ? (
-                "…"
-              ) : null}
+              {isSel ? <Icon name="check" className="h-4 w-4" strokeWidth={3} /> : isTaken ? (partner.name.trim()[0] ?? "?").toUpperCase() : null}
             </button>
           );
         })}
       </div>
-      <p className="mt-2 px-1 text-xs text-muted">Aparece nas despesas e no saldo, para os dois.</p>
-    </div>
+      <p className="text-xs text-muted">
+        Aparece nas despesas e no saldo, para os dois. A que tem a inicial de {partner.name} já está escolhida.
+      </p>
+      {erro && <p className="text-sm text-danger">{erro}</p>}
+      <button className="btn w-full" disabled={busy}>
+        {busy ? "A guardar…" : "Guardar"}
+      </button>
+    </form>
   );
 }
 
@@ -237,7 +253,7 @@ function MenuItem({
 }: {
   icon: IconName;
   label: string;
-  hint?: string;
+  hint?: React.ReactNode;
   danger?: boolean;
   onClick: () => void;
 }) {
