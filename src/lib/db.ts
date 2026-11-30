@@ -153,9 +153,14 @@ export const db = {
     const s = supabaseBrowser();
     check(await s.rpc("casa_set_my_name", { p_name: name }), "setMyName");
   },
-  async profiles(): Promise<{ slot: UserId; name: string }[]> {
+  async profiles(): Promise<{ slot: UserId; name: string; color: string | null }[]> {
     const s = supabaseBrowser();
-    return check(await s.from("casa_members").select("slot,name"), "members") as any;
+    return check(await s.from("casa_members").select("slot,name,color"), "members") as any;
+  },
+  /** Só altera a cor do próprio; a base de dados recusa se for a cor da outra pessoa. */
+  async setMyColor(color: string) {
+    const s = supabaseBrowser();
+    check(await s.rpc("casa_set_my_color", { p_color: color }), "setMyColor");
   },
 
   /* ----- despesas ----- */
