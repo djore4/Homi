@@ -31,7 +31,7 @@ function NovaInner() {
 
   return (
     <div className="mx-auto max-w-xl space-y-5">
-      <BackButton href="/despesas/" label="Despesas" />
+      <BackButton href="/" label="Despesas" />
       <div>
         <h1 className="text-3xl font-bold tracking-tight">Nova despesa</h1>
         <p className="text-sm text-muted">{file

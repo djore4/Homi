@@ -68,6 +68,26 @@ export interface RecurringExpense {
   active: boolean;
 }
 
+/** Contrato ou fidelização (internet, telemóvel, seguros, ginásio…). */
+export interface Contract {
+  id: string;
+  provider: string;
+  category: Category;
+  holder: Payer; // quem é o titular (quem tem de ligar para cancelar)
+  supplierNif?: string;
+  monthlyPrice?: number;
+  startDate?: string; // yyyy-mm-dd
+  endDate?: string; // fim da fidelização / próxima renovação
+  autoRenew: boolean;
+  renewMonths: number;
+  noticeDays: number;
+  customerNumber?: string;
+  notes?: string;
+  file?: string;
+  recurringId?: string;
+  active: boolean;
+}
+
 export interface Settlement {
   id: string;
   from: UserId; // quem pagou

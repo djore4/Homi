@@ -1,5 +1,5 @@
 import { supabaseBrowser } from "./supabase/client";
-import type { Category, Expense, HomeList, ListItem, Recurrence, RecurringExpense, Settlement, UserId } from "./types";
+import type { Category, Contract, Expense, HomeList, ListItem, Recurrence, RecurringExpense, Settlement, UserId } from "./types";
 
 /** Data em que um item concluído em `from` volta a "por fazer". */
 export function nextReappear(r: Recurrence, from = new Date()): Date {
@@ -84,6 +84,44 @@ const recurringRow = (e: Partial<RecurringInput>) => {
   if (e.active !== undefined) row.active = e.active;
   return row;
 };
+
+const toContract = (r: any): Contract => ({
+  id: r.id,
+  provider: r.provider,
+  category: r.category as Category,
+  holder: r.holder,
+  supplierNif: r.supplier_nif ?? undefined,
+  monthlyPrice: r.monthly_price != null ? Number(r.monthly_price) : undefined,
+  startDate: r.start_date ?? undefined,
+  endDate: r.end_date ?? undefined,
+  autoRenew: r.auto_renew,
+  renewMonths: r.renew_months,
+  noticeDays: r.notice_days,
+  customerNumber: r.customer_number ?? undefined,
+  notes: r.notes ?? undefined,
+  file: r.file_path ?? undefined,
+  recurringId: r.recurring_id ?? undefined,
+  active: r.active,
+});
+
+export type ContractInput = Omit<Contract, "id">;
+const contractRow = (c: ContractInput) => ({
+  provider: c.provider,
+  category: c.category,
+  holder: c.holder,
+  supplier_nif: c.supplierNif || null,
+  monthly_price: c.monthlyPrice ?? null,
+  start_date: c.startDate || null,
+  end_date: c.endDate || null,
+  auto_renew: c.autoRenew,
+  renew_months: c.renewMonths,
+  notice_days: c.noticeDays,
+  customer_number: c.customerNumber || null,
+  notes: c.notes || null,
+  file_path: c.file || null,
+  recurring_id: c.recurringId || null,
+  active: c.active,
+});
 
 /** Lança as despesas fixas em falta (uma vez por carregamento da app; o pg_cron faz o mesmo todos os dias). */
 let launched: Promise<unknown> | null = null;
@@ -191,11 +229,12 @@ export const db = {
     const { data } = await s.from("casa_recurring").select("*").eq("id", id).maybeSingle();
     return data ? toRecurring(data) : null;
   },
-  async addRecurring(e: RecurringInput) {
+  async addRecurring(e: RecurringInput): Promise<string> {
     const s = supabaseBrowser();
-    check(await s.from("casa_recurring").insert(recurringRow(e)), "addRecurring");
+    const row = check(await s.from("casa_recurring").insert(recurringRow(e)).select("id").single(), "addRecurring");
     launched = null; // se começa este mês, lança já
     await launchOnce();
+    return (row as any).id;
   },
   async updateRecurring(id: string, e: Partial<RecurringInput>) {
     const s = supabaseBrowser();
@@ -226,6 +265,45 @@ export const db = {
   async removeRecurring(id: string) {
     const s = supabaseBrowser();
     check(await s.from("casa_recurring").delete().eq("id", id), "removeRecurring");
+  },
+
+  /* ----- contratos ----- */
+  async contracts(): Promise<Contract[]> {
+    const s = supabaseBrowser();
+    const rows = check(await s.from("casa_contracts").select("*").order("created_at"), "contracts");
+    return (rows as any[]).map(toContract);
+  },
+  async contract(id: string): Promise<Contract | null> {
+    const s = supabaseBrowser();
+    const { data } = await s.from("casa_contracts").select("*").eq("id", id).maybeSingle();
+    return data ? toContract(data) : null;
+  },
+  async addContract(c: ContractInput) {
+    const s = supabaseBrowser();
+    check(await s.from("casa_contracts").insert(contractRow(c)), "addContract");
+  },
+  async updateContract(id: string, c: ContractInput) {
+    const s = supabaseBrowser();
+    check(await s.from("casa_contracts").update(contractRow(c)).eq("id", id), "updateContract");
+  },
+  /** Apaga o contrato e o PDF; a despesa fixa ligada (se houver) fica. */
+  async removeContract(id: string) {
+    const s = supabaseBrowser();
+    const { data } = await s.from("casa_contracts").select("file_path").eq("id", id).maybeSingle();
+    check(await s.from("casa_contracts").delete().eq("id", id), "removeContract");
+    if (data?.file_path) await s.storage.from("casa-invoices").remove([data.file_path]);
+  },
+
+  /* ----- avisos ----- */
+  async dismissedNotices(): Promise<Set<string>> {
+    const s = supabaseBrowser();
+    const rows = check(await s.from("casa_notice_dismissed").select("key"), "dismissed") as any[];
+    return new Set(rows.map((r) => r.key));
+  },
+  async dismissNotices(keys: string[]) {
+    if (!keys.length) return;
+    const s = supabaseBrowser();
+    check(await s.from("casa_notice_dismissed").upsert(keys.map((key) => ({ key })), { onConflict: "email,key", ignoreDuplicates: true }), "dismiss");
   },
 
   /* ----- acertos de contas ----- */

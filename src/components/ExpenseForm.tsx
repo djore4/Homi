@@ -56,7 +56,7 @@ export function ExpenseForm({
   );
   const [active, setActive] = useState(d.active ?? true);
   const [repeat, setRepeat] = useState(false);
-  const backHref = fixed ? "/despesas/fixas/" : "/despesas/";
+  const backHref = fixed ? "/contratos/" : "/";
   const [category, setCategory] = useState<Category>(
     CATEGORY_KEYS.includes(d.category as Category) ? (d.category as Category) : "outros",
   );
@@ -106,7 +106,7 @@ export function ExpenseForm({
       else id = await db.addExpense({ ...data, file: d.file, supplierNif: d.nif, source: d.description || d.amount ? "ia" : "manual" });
       if (repeat && !d.recurringId) await db.makeRecurringFrom(id, data);
       toast(repeat ? "Guardada e marcada como fixa" : d.id ? "Alterações guardadas" : "Despesa registada");
-      router.push("/despesas/");
+      router.push(backHref);
     } catch (err) {
       console.error(err);
       setErro("Não foi possível guardar. Tenta de novo.");
@@ -320,7 +320,7 @@ export function ExpenseForm({
             <span className="flex-1 text-muted">
               Faz parte de uma <b className="text-ink">despesa fixa</b>. Mudar aqui só altera este mês.
             </span>
-            <Link href={`/despesas/fixas/editar/?id=${d.recurringId}`} className="chip hover:text-ink">
+            <Link href={`/contratos/fixas/editar/?id=${d.recurringId}`} className="chip hover:text-ink">
               Gerir
             </Link>
           </section>
@@ -400,7 +400,7 @@ export function ExpenseForm({
           action={async () => {
             await db.removeExpense(d.id!);
             toast("Despesa apagada");
-            router.push("/despesas/");
+            router.push(backHref);
           }}
           className="btn btn-ghost-danger w-full"
         >

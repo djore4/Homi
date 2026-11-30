@@ -24,7 +24,7 @@ function EditarInner() {
 
   return (
     <div className="mx-auto max-w-xl space-y-5">
-      <BackButton href="/despesas/" label="Despesas" />
+      <BackButton href="/" label="Despesas" />
       <h1 className="text-3xl font-bold tracking-tight">Editar despesa</h1>
       {error ? (
         <ErrorCard message={error} />
