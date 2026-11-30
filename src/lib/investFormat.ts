@@ -1,4 +1,5 @@
 import { money } from "./format";
+import { MASK, moneyHidden } from "./privacy";
 
 export const fmtNum = (n: number, d = 2) =>
   n.toLocaleString("pt-PT", { minimumFractionDigits: d, maximumFractionDigits: d });
@@ -16,6 +17,13 @@ export function cur(n: number, c: string | null, d?: number) {
     return `${fmtNum(n, d ?? 2)} ${c ?? ""}`;
   }
 }
+
+/** Montante detido numa moeda qualquer (mascarado no modo privado). Para cotações usar `cur`. */
+export const curAmt = (n: number, c: string | null, d?: number) =>
+  moneyHidden() ? `${MASK}${c === "GBX" ? " p" : ""}` : cur(n, c, d);
+
+/** Quantidade detida (unidades/ações): com a cotação revelaria o valor, por isso também se oculta. */
+export const qty = (n: number, d = 4) => (moneyHidden() ? MASK : fmtNum(n, d));
 
 export const pct = (n: number, d = 1) => `${n > 0 ? "+" : ""}${fmtNum(n, d)}%`;
 export const signed = (n: number) => `${n > 0 ? "+" : ""}${money(n)}`;

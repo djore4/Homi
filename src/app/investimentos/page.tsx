@@ -1,10 +1,11 @@
 "use client";
 
+import { useMoneyHidden } from "@/lib/privacy";
 import { useEffect, useState } from "react";
 import { money } from "@/lib/format";
 import Link from "next/link";
 import { fundStats, invest, type Position, type PprFund, type PprOp, type T212 } from "@/lib/invest";
-import { ago, colorFor, cur, fmtNum, pct, signed, tone } from "@/lib/investFormat";
+import { ago, colorFor, cur, curAmt, qty, fmtNum, pct, signed, tone } from "@/lib/investFormat";
 import { ConfirmButton } from "@/components/DeleteButton";
 import { Icon } from "@/components/Icons";
 import { Modal } from "@/components/Modal";
@@ -21,6 +22,7 @@ export default function Investimentos() {
 }
 
 function Inner() {
+  useMoneyHidden(); // redesenha ao ligar/desligar o modo privado
   const [t212, setT212] = useState<T212 | null>(null);
   const [t212Err, setT212Err] = useState("");
   const [funds, setFunds] = useState<PprFund[] | null>(null);
@@ -153,7 +155,7 @@ function FundCard({ fund: f, run }: { fund: PprFund; run: (op: PprOp, ok: string
 
         <dl className="mt-4 grid grid-cols-2 gap-3 text-sm sm:grid-cols-4">
           <Stat label="Entregue" value={money(s.invested)} />
-          <Stat label="Unidades" value={fmtNum(s.units, 4)} />
+          <Stat label="Unidades" value={qty(s.units)} />
           <Stat
             label="Cotação"
             value={f.price ? fmtNum(f.price.v, 4) : "—"}
@@ -186,7 +188,7 @@ function FundCard({ fund: f, run }: { fund: PprFund; run: (op: PprOp, ok: string
               <div className="min-w-0 flex-1">
                 <p className="font-semibold">{dateLabel(b.d)}</p>
                 <p className="tnum text-xs text-muted">
-                  {fmtNum(b.units, 4)} un. a {fmtNum(b.amt / b.units, 4)}
+                  {qty(b.units)} un. a {fmtNum(b.amt / b.units, 4)}
                 </p>
               </div>
               <p className="tnum font-bold">{money(b.amt)}</p>
@@ -507,10 +509,10 @@ function T212Section({ data, error, onData }: { data: T212 | null; error: string
                 </p>
               )}
               <dl className="mt-4 grid grid-cols-2 gap-3 text-sm">
-                <Stat label="Investido" value={cur(acc.invested, acc.currency)} />
+                <Stat label="Investido" value={curAmt(acc.invested, acc.currency)} />
                 <Stat
                   label="Dinheiro livre"
-                  value={cur(acc.free, acc.currency)}
+                  value={curAmt(acc.free, acc.currency)}
                   hint={acc.free > 0.005 ? "não conta para o total" : undefined}
                 />
               </dl>
@@ -609,7 +611,7 @@ function PositionRow({ p, color, mode }: { p: Position; color: string; mode: Sor
             {vsEntry != null && <span className={`font-semibold ${tone(vsEntry)}`}> {pct(vsEntry)} vs entrada</span>}
           </p>
           <p className="tnum truncate text-xs text-muted">
-            {p.valueEur != null ? money(p.valueEur) : cur(p.valueNative, p.currency)}
+            {p.valueEur != null ? money(p.valueEur) : curAmt(p.valueNative, p.currency)}
             {mode !== "ret" && <span className={`font-semibold ${tone(p.ppl)}`}> · {signed(p.ppl)}</span>}
           </p>
         </div>

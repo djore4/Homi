@@ -1,5 +1,6 @@
 "use client";
 
+import { useMoneyHidden } from "@/lib/privacy";
 import { Suspense } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
@@ -28,6 +29,7 @@ export default function Home() {
 }
 
 function HomeInner() {
+  useMoneyHidden(); // redesenha ao ligar/desligar o modo privado
   const mes = useSearchParams().get("mes") ?? "";
   const month = /^\d{4}-\d{2}$/.test(mes) ? mes : currentMonth();
   const { users: USERS } = useHousehold();

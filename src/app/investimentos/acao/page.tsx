@@ -1,10 +1,11 @@
 "use client";
 
+import { useMoneyHidden } from "@/lib/privacy";
 import { Suspense, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { money } from "@/lib/format";
 import { invest, type Position, type PositionDetail, type Range, type T212 } from "@/lib/invest";
-import { cur, daysSince, fmtNum, pct, shortDate, signed, tone } from "@/lib/investFormat";
+import { cur, curAmt, qty, daysSince, fmtNum, pct, shortDate, signed, tone } from "@/lib/investFormat";
 import { BackButton } from "@/components/BackButton";
 import { PriceChart } from "@/components/PriceChart";
 import { ErrorCard, Skeleton } from "@/components/Skeleton";
@@ -27,6 +28,7 @@ export default function Acao() {
 }
 
 function AcaoInner() {
+  useMoneyHidden(); // redesenha ao ligar/desligar o modo privado
   const ticker = useSearchParams().get("t") ?? "";
   const [t212, setT212] = useState<T212 | null>(null);
   const [err, setErr] = useState("");
@@ -171,9 +173,9 @@ function PositionCard({ p }: { p: Position }) {
           sub={diffPct != null ? `${pct(diffPct, 2)} por ação` : undefined}
         />
         {toEntry != null && <Row label="Subida para voltar à entrada" value={pct(toEntry, 1)} />}
-        <Row label="Quantidade" value={fmtNum(p.quantity, p.quantity % 1 ? 4 : 0)} />
-        <Row label="Valor atual" value={p.valueEur != null ? money(p.valueEur) : cur(p.valueNative, p.currency)} sub={foreign ? cur(p.valueNative, p.currency) : undefined} />
-        {p.costEur != null && <Row label="Custo (investido)" value={money(p.costEur)} sub={foreign ? cur(p.quantity * p.avgPrice, p.currency) : undefined} />}
+        <Row label="Quantidade" value={qty(p.quantity, p.quantity % 1 ? 4 : 0)} />
+        <Row label="Valor atual" value={p.valueEur != null ? money(p.valueEur) : curAmt(p.valueNative, p.currency)} sub={foreign ? curAmt(p.valueNative, p.currency) : undefined} />
+        {p.costEur != null && <Row label="Custo (investido)" value={money(p.costEur)} sub={foreign ? curAmt(p.quantity * p.avgPrice, p.currency) : undefined} />}
         <Row
           label="Ganho / perda"
           cls={tone(p.ppl)}

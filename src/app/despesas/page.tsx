@@ -1,5 +1,6 @@
 "use client";
 
+import { useMoneyHidden } from "@/lib/privacy";
 import { Suspense } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
@@ -24,6 +25,7 @@ export default function Despesas() {
 }
 
 function DespesasInner() {
+  useMoneyHidden(); // redesenha ao ligar/desligar o modo privado
   const sp = useSearchParams();
   const mes = sp.get("mes") ?? "";
   const ver = sp.get("ver");

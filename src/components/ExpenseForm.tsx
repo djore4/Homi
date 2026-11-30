@@ -4,7 +4,7 @@ import { useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { CATEGORIES, CATEGORY_KEYS } from "@/lib/categories";
 import { db } from "@/lib/db";
-import { money } from "@/lib/format";
+import { moneyRaw as money } from "@/lib/format";
 import type { Category, Payer, UserId } from "@/lib/types";
 import { JOINT, other, type Household } from "@/lib/users";
 import { Avatar } from "./Avatar";

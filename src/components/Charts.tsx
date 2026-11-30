@@ -1,5 +1,6 @@
 import { CATEGORIES } from "@/lib/categories";
 import { money, monthLabel } from "@/lib/format";
+import { MASK, moneyHidden } from "@/lib/privacy";
 import type { Category } from "@/lib/types";
 
 export function TrendChart({ data, selected }: { data: { month: string; total: number }[]; selected: string }) {
@@ -11,7 +12,7 @@ export function TrendChart({ data, selected }: { data: { month: string; total: n
         return (
           <div key={d.month} className="flex-1 flex flex-col items-center gap-1.5">
             <span className={`text-[11px] font-semibold ${on ? "text-ink" : "text-muted"}`}>
-              {Math.round(d.total)}€
+              {moneyHidden() ? MASK : Math.round(d.total)}€
             </span>
             <div className="h-36 w-full flex items-end">
               <div
