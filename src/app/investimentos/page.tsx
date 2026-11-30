@@ -33,9 +33,10 @@ function Inner() {
 
   const pprValue = funds?.reduce((s, f) => s + (fundStats(f).value ?? fundStats(f).invested), 0) ?? 0;
   const pprGain = funds?.reduce((s, f) => s + (fundStats(f).gain ?? 0), 0) ?? 0;
-  const t212Total = t212?.account?.total ?? 0;
+  // Só ações + PPR: o dinheiro livre na conta T212 (depósitos ainda por investir) não conta como investimento.
+  const stocksValue = t212 ? stocksEur(t212) : 0;
   const ready = !!t212 || !!funds;
-  const total = pprValue + t212Total;
+  const total = pprValue + stocksValue;
   const gain = pprGain + (t212?.account?.ppl ?? 0);
 
   return (
@@ -46,6 +47,11 @@ function Inner() {
         {ready && (
           <p className={`tnum mt-0.5 text-sm font-semibold ${tone(gain)}`}>
             {signed(gain)} <span className="font-medium text-muted">em ganhos por realizar</span>
+          </p>
+        )}
+        {ready && (
+          <p className="tnum mt-0.5 text-xs text-muted">
+            Ações {t212 ? money(stocksValue) : "…"} · PPR {funds ? money(pprValue) : "…"}
           </p>
         )}
       </div>
@@ -229,6 +235,13 @@ function FundCard({ fund: f, run }: { fund: PprFund; run: (op: PprOp, ok: string
       />
     </div>
   );
+}
+
+/** Valor das ações em EUR: o da conta T212 (moeda EUR) ou a soma das posições convertidas. Nunca inclui dinheiro livre. */
+function stocksEur(d: T212): number {
+  const acc = d.account;
+  if (acc && (acc.currency ?? "EUR") === "EUR" && acc.value > 0) return acc.value;
+  return d.positions.reduce((s, p) => s + (p.valueEur ?? 0), 0);
 }
 
 function Stat({ label, value, hint }: { label: string; value: string; hint?: string }) {
@@ -479,8 +492,8 @@ function T212Section({ data, error, onData }: { data: T212 | null; error: string
         <div className="card overflow-hidden">
           {acc && (
             <div className="p-5">
-              <p className="text-sm font-semibold text-muted">Valor da conta</p>
-              <p className="tnum text-2xl font-bold tracking-tight">{cur(acc.total, acc.currency)}</p>
+              <p className="text-sm font-semibold text-muted">Valor em ações</p>
+              <p className="tnum text-2xl font-bold tracking-tight">{money(stocksEur(data))}</p>
               <p className={`tnum text-sm font-semibold ${tone(acc.ppl)}`}>
                 {signed(acc.ppl)}
                 {accPct != null && <span className="ml-1.5 opacity-80">({pct(accPct)})</span>}
@@ -495,7 +508,11 @@ function T212Section({ data, error, onData }: { data: T212 | null; error: string
               )}
               <dl className="mt-4 grid grid-cols-2 gap-3 text-sm">
                 <Stat label="Investido" value={cur(acc.invested, acc.currency)} />
-                <Stat label="Em ações" value={cur(acc.value, acc.currency)} />
+                <Stat
+                  label="Dinheiro livre"
+                  value={cur(acc.free, acc.currency)}
+                  hint={acc.free > 0.005 ? "não conta para o total" : undefined}
+                />
               </dl>
 
               {byWeight.length > 1 && (
