@@ -40,6 +40,9 @@ function Inner() {
   const ready = !!t212 || !!funds;
   const total = pprValue + stocksValue;
   const gain = pprGain + (t212?.account?.ppl ?? 0);
+  // variação de hoje: só as ações têm cotação diária (o PPR é atualizado à mão), mas a % é sobre o total do topo
+  const dayEur = t212?.dayEur ?? 0;
+  const dayPctTotal = t212 && total - dayEur > 0 ? (dayEur / (total - dayEur)) * 100 : null;
 
   return (
     <div className="space-y-6">
@@ -49,6 +52,19 @@ function Inner() {
         {ready && (
           <p className={`tnum mt-0.5 text-sm font-semibold ${tone(gain)}`}>
             {signed(gain)} <span className="font-medium text-muted">em ganhos por realizar</span>
+          </p>
+        )}
+        {t212 && (
+          <p className={`tnum mt-0.5 text-sm font-semibold ${tone(dayEur)}`} title="Variação de hoje das ações; o PPR não tem cotação diária">
+            {Math.abs(dayEur) < 0.005 ? (
+              <span className="font-medium text-muted">Sem variação hoje</span>
+            ) : (
+              <>
+                {signed(dayEur)}
+                {dayPctTotal != null && <span className="ml-1.5 opacity-80">({pct(dayPctTotal, 2)})</span>}
+                <span className="ml-1.5 font-medium text-muted">hoje</span>
+              </>
+            )}
           </p>
         )}
         {ready && (
