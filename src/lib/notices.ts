@@ -1,7 +1,7 @@
 import { CATEGORIES } from "./categories";
 import { contractStatus, inDays, longDate, priceInfo } from "./contracts";
 import { currentMonth, money, monthKey, monthLabel } from "./format";
-import type { Contract, Expense } from "./types";
+import type { Activity, Contract, Expense, UserId } from "./types";
 
 export interface Notice {
   /** chave estável: o mesmo aviso não volta depois de dispensado, mas um novo patamar (7 dias, atraso) volta */
@@ -11,6 +11,9 @@ export interface Notice {
   title: string;
   body: string;
   href: string;
+  /** só na atividade: quem fez e quando */
+  who?: UserId;
+  at?: string;
 }
 
 const TONE_ORDER = { danger: 0, warn: 1, info: 2 } as const;
@@ -90,4 +93,32 @@ export function buildNotices(contracts: Contract[], expenses: Expense[], today =
   }
 
   return out.sort((a, b) => TONE_ORDER[a.tone] - TONE_ORDER[b.tone]);
+}
+
+/** "agora", "há 5 min", "há 3 h", "ontem", "há 4 dias". */
+export function ago(iso: string, now = Date.now()): string {
+  const min = Math.round((now - new Date(iso).getTime()) / 60000);
+  if (min < 1) return "agora";
+  if (min < 60) return `há ${min} min`;
+  const h = Math.round(min / 60);
+  if (h < 24) return `há ${h} h`;
+  const d = Math.round(h / 24);
+  return d === 1 ? "ontem" : `há ${d} dias`;
+}
+
+/**
+ * Atividade da outra pessoa como avisos. Itens acrescentados a uma lista juntam-se ao aviso enquanto
+ * não for visto; depois de visto, a base de dados cria um novo (chave nova, volta a acender o sino).
+ */
+export function activityNotices(acts: Activity[]): Notice[] {
+  return acts.map((a) => ({
+    key: `act:${a.id}`,
+    tone: "info",
+    emoji: a.emoji,
+    title: a.title,
+    body: a.body,
+    href: a.href,
+    who: a.actor,
+    at: a.updatedAt,
+  }));
 }

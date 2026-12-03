@@ -3,11 +3,17 @@
 import { useEffect, useRef, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { db } from "@/lib/db";
-import { buildNotices, type Notice } from "@/lib/notices";
-import { useMoneyHidden } from "@/lib/privacy";
+import { activityNotices, ago, buildNotices, type Notice } from "@/lib/notices";
+import { MASK, moneyHidden, useMoneyHidden } from "@/lib/privacy";
+import { supabaseBrowser } from "@/lib/supabase/client";
 import { useAsync } from "@/lib/useAsync";
+import { useHousehold } from "./AppShell";
+import { Avatar } from "./Avatar";
 import { Icon } from "./Icons";
 import { useToast } from "./Toast";
+
+/** Valores em € dentro do texto da atividade respeitam o modo privado. */
+const maskMoney = (t: string) => (moneyHidden() ? t.replace(/\d[\d.,]*\s?€/g, `${MASK} €`) : t);
 
 const TONE = {
   danger: "bg-danger/12 text-danger",
@@ -15,9 +21,10 @@ const TONE = {
   info: "bg-accent-soft text-accent",
 } as const;
 
-/** Central de avisos: prazos de contratos, aumentos de preço e despesas fixas lançadas. */
+/** Central de avisos: prazos de contratos, aumentos de preço, despesas fixas e o que a outra pessoa fez. */
 export function NoticeBell() {
   useMoneyHidden();
+  const { slot, users } = useHousehold();
   const path = usePathname();
   const router = useRouter();
   const toast = useToast();
@@ -25,9 +32,14 @@ export function NoticeBell() {
   const ref = useRef<HTMLDivElement>(null);
   // volta a calcular ao mudar de página (ex.: depois de editar um contrato)
   const { data, reload } = useAsync(async () => {
-    const [contracts, expenses, dismissed] = await Promise.all([db.contracts(), db.expenses(), db.dismissedNotices()]);
-    return { notices: buildNotices(contracts, expenses), dismissed };
-  }, [path]);
+    const [contracts, expenses, dismissed, activity] = await Promise.all([
+      db.contracts(),
+      db.expenses(),
+      db.dismissedNotices(),
+      db.activity(slot).catch((e) => (console.error(e), [])),
+    ]);
+    return { notices: [...buildNotices(contracts, expenses), ...activityNotices(activity)], dismissed };
+  }, [path, slot]);
   const notices = data?.notices ?? [];
   const unread = notices.filter((n) => !data?.dismissed.has(n.key));
 
@@ -42,6 +54,24 @@ export function NoticeBell() {
     }
     toast(`🔔 ${unread.length} ${unread.length === 1 ? "aviso novo" : "avisos novos"}`);
   }, [unread.length, toast]);
+
+  // tempo real: o que a outra pessoa faz aparece logo no sino (e num toast), sem recarregar
+  useEffect(() => {
+    const s = supabaseBrowser();
+    const ch = s
+      .channel("casa-activity")
+      .on("postgres_changes", { event: "*", schema: "public", table: "casa_activity" }, (p) => {
+        const row = p.new as { actor?: string; title?: string } | undefined;
+        if (!row?.actor || row.actor === slot) return;
+        reload();
+        const who = users[row.actor as keyof typeof users]?.name;
+        if (row.title) toast(`🔔 ${who ? `${who}: ` : ""}${row.title}`);
+      })
+      .subscribe();
+    return () => {
+      s.removeChannel(ch);
+    };
+  }, [slot, users, reload, toast]);
 
   useEffect(() => {
     if (!open) return;
@@ -97,7 +127,7 @@ export function NoticeBell() {
           {notices.length === 0 ? (
             <div className="p-8 text-center text-sm text-muted">
               <p className="mb-1 text-2xl">✨</p>
-              Nada a tratar. Os prazos dos contratos aparecem aqui 30 e 7 dias antes.
+              Nada a tratar. Aqui aparecem os prazos dos contratos e o que {users[slot === "a" ? "b" : "a"].name} lançar na app.
             </div>
           ) : (
             <ul className="max-h-[min(70vh,calc(100dvh-12rem))] divide-y divide-line overflow-y-auto">
@@ -106,13 +136,25 @@ export function NoticeBell() {
                 return (
                   <li key={n.key}>
                     <button type="button" onClick={() => go(n)} className={`flex w-full items-start gap-3 p-4 text-left transition hover:bg-soft ${isNew ? "" : "opacity-60"}`}>
-                      <span className={`grid h-9 w-9 shrink-0 place-items-center rounded-xl text-lg ${TONE[n.tone]}`}>{n.emoji}</span>
+                      <span className={`relative grid h-9 w-9 shrink-0 place-items-center rounded-xl text-lg ${TONE[n.tone]}`}>
+                        {n.emoji}
+                        {n.who && (
+                          <span className="absolute -bottom-1 -right-1">
+                            <Avatar name={users[n.who].name} color={users[n.who].color} size="xs" ring />
+                          </span>
+                        )}
+                      </span>
                       <span className="min-w-0 flex-1">
                         <span className="flex items-center gap-2 text-sm font-semibold">
                           {n.title}
                           {isNew && <span className="h-2 w-2 shrink-0 rounded-full bg-danger" aria-label="novo" />}
                         </span>
-                        <span className="mt-0.5 block text-xs leading-relaxed text-muted">{n.body}</span>
+                        {n.body && <span className="mt-0.5 block text-xs leading-relaxed text-muted">{n.who ? maskMoney(n.body) : n.body}</span>}
+                        {n.who && n.at && (
+                          <span className="mt-1 block text-[11px] text-muted">
+                            {users[n.who].name} · {ago(n.at)}
+                          </span>
+                        )}
                       </span>
                     </button>
                   </li>

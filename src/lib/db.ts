@@ -1,5 +1,5 @@
 import { supabaseBrowser } from "./supabase/client";
-import type { Category, Contract, Expense, HomeList, ListItem, Recurrence, RecurringExpense, Settlement, UserId } from "./types";
+import type { Activity, Category, Contract, Expense, HomeList, ListItem, Recurrence, RecurringExpense, Settlement, UserId } from "./types";
 
 /** Data em que um item concluído em `from` volta a "por fazer". */
 export function nextReappear(r: Recurrence, from = new Date()): Date {
@@ -309,6 +309,27 @@ export const db = {
     if (!keys.length) return;
     const s = supabaseBrowser();
     check(await s.from("casa_notice_dismissed").upsert(keys.map((key) => ({ key })), { onConflict: "email,key", ignoreDuplicates: true }), "dismiss");
+  },
+
+  /** O que a outra pessoa fez nos últimos 30 dias (a tabela é escrita só por triggers). */
+  async activity(notBy: UserId): Promise<Activity[]> {
+    const s = supabaseBrowser();
+    const since = new Date(Date.now() - 30 * 864e5).toISOString();
+    const rows = check(
+      await s.from("casa_activity").select("*").neq("actor", notBy).gte("updated_at", since).order("updated_at", { ascending: false }).limit(40),
+      "activity",
+    ) as any[];
+    return rows.map((r) => ({
+      id: r.id,
+      actor: r.actor,
+      kind: r.kind,
+      emoji: r.emoji,
+      title: r.title,
+      body: r.body,
+      href: r.href,
+      n: r.n,
+      updatedAt: r.updated_at,
+    }));
   },
 
   /* ----- acertos de contas ----- */

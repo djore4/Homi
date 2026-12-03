@@ -88,6 +88,19 @@ export interface Contract {
   active: boolean;
 }
 
+/** Algo que uma pessoa fez (gerado por triggers na base de dados) e que aparece nos avisos da outra. */
+export interface Activity {
+  id: string;
+  actor: UserId;
+  kind: string;
+  emoji: string;
+  title: string;
+  body: string;
+  href: string;
+  n: number;
+  updatedAt: string;
+}
+
 export interface Settlement {
   id: string;
   from: UserId; // quem pagou
