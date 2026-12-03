@@ -2,6 +2,7 @@
 
 import { useMoneyHidden } from "@/lib/privacy";
 import { Suspense, useEffect, useState } from "react";
+import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { money } from "@/lib/format";
 import { invest, type Position, type PositionDetail, type Range, type T212 } from "@/lib/invest";
@@ -112,6 +113,18 @@ function AcaoInner() {
           </div>
         ) : null}
       </div>
+
+      <Link
+        href={`/investimentos/diario/?a=${encodeURIComponent(`t:${p.ticker}`)}`}
+        className="card flex items-center gap-3 p-4 transition hover:border-accent/40"
+      >
+        <span className="text-2xl">📔</span>
+        <span className="min-w-0 flex-1">
+          <span className="block font-semibold">Diário de bordo</span>
+          <span className="block text-xs text-muted">O resultado dia a dia desde a primeira compra, com as operações e os marcos.</span>
+        </span>
+        <span className="text-muted">›</span>
+      </Link>
 
       <div className="grid gap-5 lg:grid-cols-2">
         <PositionCard p={p} />

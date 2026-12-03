@@ -61,6 +61,20 @@ export interface PositionDetail {
   dividends: { at: number; amt: number }[];
 }
 
+export interface JournalData {
+  symbol: string;
+  currency: string | null;
+  fx: number | null; // unidades da moeda por 1 EUR
+  gmtoffset: number;
+  price: number | null;
+  daily: { d: string; c: number }[];
+  intraday: { t: number; c: number }[];
+  bench: { name: string; daily: { d: string; c: number }[] } | null;
+  orders: Order[];
+  ordersError: string | null;
+  dividends: { at: number; amt: number }[];
+}
+
 export interface PprBuy {
   id: string;
   d: string; // yyyy-mm-dd
@@ -103,6 +117,7 @@ async function call<T>(body: Record<string, unknown>): Promise<T> {
 export const invest = {
   t212: (force = false) => call<T212>({ action: "t212", force }),
   position: (ticker: string, range: Range) => call<PositionDetail>({ action: "position", ticker, range }),
+  journal: (ticker: string, since: string | null) => call<JournalData>({ action: "journal", ticker, since: since?.slice(0, 10) ?? "" }),
   ppr: () => call<{ funds: PprFund[]; rev: number }>({ action: "ppr-get" }),
   pprOp: (op: PprOp) => call<{ funds: PprFund[]; rev: number }>({ action: "ppr-op", op }),
 };

@@ -47,7 +47,12 @@ function Inner() {
   return (
     <div className="space-y-6">
       <div>
-        <p className="text-sm font-medium text-muted">Investimentos</p>
+        <div className="flex items-center justify-between gap-3">
+          <p className="text-sm font-medium text-muted">Investimentos</p>
+          <Link href="/investimentos/diario/" className="chip hover:text-ink">
+            📔 Diário de bordo
+          </Link>
+        </div>
         <h1 className="tnum text-3xl font-bold tracking-tight">{ready ? money(total) : "…"}</h1>
         {ready && (
           <p className={`tnum mt-0.5 text-sm font-semibold ${tone(gain)}`}>
