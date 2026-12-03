@@ -3,6 +3,7 @@
 // POST { action, ... }:
 //   t212 { force? }          -> carteira Trading 212 (reaproveita a cache public.pf_cache do Asset Manager)
 //   position { ticker, range } -> detalhe: gráfico (Yahoo), ordens da T212, dividendos, máx/mín 52 semanas
+//   journal { ticker, since }  -> diário: fechos diários desde a 1.ª compra, intradiário de 5 dias, índice de referência, ordens
 //   ppr-get                  -> { funds, rev }  (tabela public.am_ppr, partilhada com o Asset Manager)
 //   ppr-op { op }            -> aplica uma operação aos PPR e devolve { funds, rev }
 // Operações em vez de "gravar tudo": o servidor aplica-as sobre a versão atual (com controlo de `rev`),
@@ -319,6 +320,75 @@ async function position(ticker: string, range: string) {
   };
 }
 
+/* ───────────────────────── diário de uma posição ───────────────────────── */
+/** Índice de comparação conforme a moeda do ativo. */
+const BENCH: Record<string, [string, string]> = {
+  EUR: ["^STOXX50E", "Euro Stoxx 50"],
+  GBP: ["^FTSE", "FTSE 100"],
+  GBX: ["^FTSE", "FTSE 100"],
+};
+const DEFAULT_BENCH: [string, string] = ["^GSPC", "S&P 500"];
+
+/** Fechos diários com a data local da bolsa (yyyy-mm-dd). */
+function dailyCloses(res: any): { d: string; c: number }[] {
+  const off = num(res?.meta?.gmtoffset) * 1000;
+  const ts: number[] = res?.timestamp ?? [];
+  const cl: (number | null)[] = res?.indicators?.quote?.[0]?.close ?? [];
+  const out: { d: string; c: number }[] = [];
+  for (let i = 0; i < ts.length; i++) {
+    const c = cl[i];
+    if (c == null || !Number.isFinite(c)) continue;
+    const d = new Date(ts[i] * 1000 + off).toISOString().slice(0, 10);
+    if (out.length && out[out.length - 1].d === d) out[out.length - 1].c = c;
+    else out.push({ d, c });
+  }
+  return out;
+}
+
+async function journal(ticker: string, since: string) {
+  if (!/^[A-Za-z0-9._-]{1,30}$/.test(ticker)) throw new Error("ticker inválido");
+  const start = isDate(since) ? since : new Date(Date.now() - 180 * 864e5).toISOString().slice(0, 10);
+  const days = (Date.now() - Date.parse(start)) / 864e5;
+  const rg = days < 350 ? "1y" : days < 715 ? "2y" : days < 1800 ? "5y" : "10y";
+  const instr = await cacheGet("t212:instruments");
+  const meta = instr?.v?.[ticker] ?? {};
+  const currency: string | null = meta.currencyCode ?? null;
+  const [bSym, bName] = BENCH[currency ?? ""] ?? DEFAULT_BENCH;
+  const sym = await ySymbol({ ticker, isin: meta.isin ?? null });
+  const [day, intra, bench, ord, divs, fx] = await Promise.all([
+    cached(`c:${sym}:${rg}:1d`, 5 * 60_000, () => chart(sym, rg, "1d")),
+    cached(`c:${sym}:5d:15m`, 5 * 60_000, () => chart(sym, "5d", "15m")).catch(() => null),
+    cached(`c:${bSym}:${rg}:1d`, 15 * 60_000, () => chart(bSym, rg, "1d")).catch(() => null),
+    orders(ticker).catch((e) => ({ error: (e as Error).message })),
+    cacheGet("t212:divs"),
+    fxRates([currency]),
+  ]);
+  const from = new Date(Date.parse(start) - 10 * 864e5).toISOString().slice(0, 10); // inclui o fecho anterior
+  const intraday: { t: number; c: number }[] = [];
+  const its: number[] = intra?.timestamp ?? [];
+  const icl: (number | null)[] = intra?.indicators?.quote?.[0]?.close ?? [];
+  for (let i = 0; i < its.length; i++) {
+    const c = icl[i];
+    if (c != null && Number.isFinite(c)) intraday.push({ t: its[i] * 1000, c });
+  }
+  const code = shortCode(ticker);
+  return {
+    symbol: sym,
+    currency: currency ?? day.meta?.currency ?? null,
+    fx: fx[currency ?? "EUR"] ?? null, // unidades da moeda por 1 EUR
+    gmtoffset: num(day.meta?.gmtoffset),
+    price: num(day.meta?.regularMarketPrice) || null,
+    daily: dailyCloses(day).filter((x) => x.d >= from),
+    intraday,
+    bench: bench ? { name: bName, daily: dailyCloses(bench).filter((x) => x.d >= from) } : null,
+    orders: Array.isArray(ord) ? ord : [],
+    ordersError: Array.isArray(ord) ? null : ord.error,
+    dividends: (Array.isArray(divs?.v) ? divs!.v : [])
+      .filter((d: any) => d.ticker === code)
+      .map((d: any) => ({ at: d.ts, amt: num(d.amt) })),
+  };
+}
+
 /* ───────────────────────── PPR (am_ppr) ───────────────────────── */
 type Buy = { id: string; d: string; amt: number; units: number };
 type Fund = { id: string; name: string; buys: Buy[]; price?: { d: string; v: number } | null; pxh?: { d: string; v: number }[] };
@@ -419,6 +489,8 @@ Deno.serve(async (req) => {
         return json(await t212(body.force === true));
       case "position":
         return json(await position(String(body.ticker ?? ""), String(body.range ?? "6m")));
+      case "journal":
+        return json(await journal(String(body.ticker ?? ""), String(body.since ?? "")));
       case "ppr-get": {
         const { funds, rev } = await pprRead();
         return json({ funds, rev });
