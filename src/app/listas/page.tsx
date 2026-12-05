@@ -1,13 +1,14 @@
 "use client";
 
-import { useState } from "react";
+import { Suspense, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { db } from "@/lib/db";
 import { useAsync } from "@/lib/useAsync";
 import { Icon } from "@/components/Icons";
 import { ProgressRing } from "@/components/ProgressRing";
 import { ErrorCard, Skeleton } from "@/components/Skeleton";
+import { NotesWall } from "@/components/Notes";
 
 const EMOJIS = ["🛒", "🎄", "📌", "🎁", "🧹", "✈️", "🍽️", "🔧", "💊", "📚", "🐾", "📝"];
 const TEMPLATES: [string, string][] = [
@@ -17,7 +18,41 @@ const TEMPLATES: [string, string][] = [
   ["🧹", "Limpezas"],
 ];
 
-export default function Listas() {
+type Tab = "listas" | "notas";
+
+export default function ListasENotas() {
+  return (
+    <Suspense>
+      <ListasENotasInner />
+    </Suspense>
+  );
+}
+
+function ListasENotasInner() {
+  const router = useRouter();
+  const tab: Tab = useSearchParams().get("tab") === "notas" ? "notas" : "listas";
+  const go = (t: Tab) => router.replace(t === "notas" ? "/listas/?tab=notas" : "/listas/", { scroll: false });
+
+  return (
+    <div className="space-y-5">
+      <div>
+        <p className="text-sm font-medium text-muted">Listas e notas</p>
+        <h1 className="text-3xl font-bold tracking-tight">{tab === "notas" ? "Recados e rascunhos" : "O que há para fazer"}</h1>
+      </div>
+      <div className="seg max-w-xs" role="group" aria-label="Listas ou notas">
+        <button type="button" aria-pressed={tab === "listas"} onClick={() => go("listas")}>
+          <Icon name="list" className="h-4 w-4" /> Listas
+        </button>
+        <button type="button" aria-pressed={tab === "notas"} onClick={() => go("notas")}>
+          <Icon name="note" className="h-4 w-4" /> Notas
+        </button>
+      </div>
+      {tab === "notas" ? <NotesWall /> : <Listas />}
+    </div>
+  );
+}
+
+function Listas() {
   const router = useRouter();
   const { data: lists, error } = useAsync(() => db.lists(), []);
   const [emoji, setEmoji] = useState("📝");
@@ -35,11 +70,6 @@ export default function Listas() {
 
   return (
     <div className="space-y-5">
-      <div>
-        <p className="text-sm font-medium text-muted">Listas</p>
-        <h1 className="text-3xl font-bold tracking-tight">O que há para fazer</h1>
-      </div>
-
       {!lists ? (
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {[0, 1, 2].map((i) => (

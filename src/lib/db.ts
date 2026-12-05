@@ -1,5 +1,5 @@
 import { supabaseBrowser } from "./supabase/client";
-import type { Activity, Category, Contract, Expense, HomeList, ListItem, Recurrence, RecurringExpense, Settlement, UserId } from "./types";
+import type { Activity, Category, Contract, Expense, HomeList, ListItem, Note, NoteColor, Recurrence, RecurringExpense, Settlement, UserId } from "./types";
 
 /** Data em que um item concluído em `from` volta a "por fazer". */
 export function nextReappear(r: Recurrence, from = new Date()): Date {
@@ -427,6 +427,51 @@ export const db = {
   async clearDone(listId: string) {
     const s = supabaseBrowser();
     check(await s.from("casa_list_items").delete().eq("list_id", listId).eq("done", true), "clearDone");
+  },
+
+  /* ----- notas ----- */
+  /** Notas da parede (fixadas primeiro, depois as mais recentes). Apaga as que já passaram do prazo. */
+  async notes(): Promise<Note[]> {
+    const s = supabaseBrowser();
+    await s.from("casa_notes").delete().lt("expires_at", new Date().toISOString());
+    const rows = check(
+      await s.from("casa_notes").select("*").order("pinned", { ascending: false }).order("updated_at", { ascending: false }),
+      "notes",
+    ) as any[];
+    return rows.map(
+      (r): Note => ({
+        id: r.id,
+        body: r.body,
+        color: r.color,
+        pinned: r.pinned,
+        author: r.author ?? undefined,
+        expiresAt: r.expires_at ?? undefined,
+        createdAt: r.created_at,
+        updatedAt: r.updated_at,
+      }),
+    );
+  },
+  async addNote(n: { body: string; color: NoteColor; pinned?: boolean; expiresAt?: string | null }) {
+    const s = supabaseBrowser();
+    check(
+      await s.from("casa_notes").insert({ body: n.body, color: n.color, pinned: n.pinned ?? false, expires_at: n.expiresAt ?? null }),
+      "addNote",
+    );
+  },
+  async updateNote(id: string, patch: { body?: string; color?: NoteColor; pinned?: boolean; expiresAt?: string | null }) {
+    const s = supabaseBrowser();
+    const row: Record<string, unknown> = {};
+    if (patch.body !== undefined) row.body = patch.body;
+    if (patch.color !== undefined) row.color = patch.color;
+    if (patch.pinned !== undefined) row.pinned = patch.pinned;
+    if (patch.expiresAt !== undefined) row.expires_at = patch.expiresAt;
+    // fixar/desafixar não conta como "mexer" na nota (não a salta para o topo)
+    if (patch.body !== undefined || patch.color !== undefined) row.updated_at = new Date().toISOString();
+    check(await s.from("casa_notes").update(row).eq("id", id), "updateNote");
+  },
+  async removeNote(id: string) {
+    const s = supabaseBrowser();
+    check(await s.from("casa_notes").delete().eq("id", id), "removeNote");
   },
 };
 
