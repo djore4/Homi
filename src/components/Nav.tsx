@@ -7,7 +7,7 @@ import { Icon, Logo, type IconName } from "./Icons";
 const ITEMS: { href: string; label: string; icon: IconName }[] = [
   { href: "/", label: "Despesas", icon: "receipt" },
   { href: "/contratos/", label: "Contratos", icon: "contract" },
-  { href: "/listas/", label: "Listas", icon: "list" },
+  { href: "/listas/", label: "Listas e notas", icon: "list" },
   { href: "/investimentos/", label: "Investimentos", icon: "trend" },
 ];
 
@@ -49,7 +49,7 @@ export function Nav() {
         <Link href="/despesas/nova/" className="btn mt-6">
           <Icon name="plus" className="h-4 w-4" strokeWidth={2.6} /> Nova despesa
         </Link>
-        <p className="mt-auto px-2 text-xs text-muted">Despesas, contratos e listas partilhadas</p>
+        <p className="mt-auto px-2 text-xs text-muted">Despesas, contratos, listas e notas partilhadas</p>
       </nav>
 
       {/* telemóvel: barra em baixo */}

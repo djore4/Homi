@@ -25,7 +25,7 @@ export default function manifest(): MetadataRoute.Manifest {
     ],
     shortcuts: [
       { name: "Nova despesa", url: `${BP}/despesas/nova/`, icons: [{ src: `${BP}/icons/icon-192.png`, sizes: "192x192" }] },
-      { name: "Listas", url: `${BP}/listas/`, icons: [{ src: `${BP}/icons/icon-192.png`, sizes: "192x192" }] },
+      { name: "Listas e notas", url: `${BP}/listas/`, icons: [{ src: `${BP}/icons/icon-192.png`, sizes: "192x192" }] },
     ],
   };
 }

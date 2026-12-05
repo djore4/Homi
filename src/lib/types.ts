@@ -136,6 +136,21 @@ export interface HomeList {
   createdAt: string;
 }
 
+export type NoteColor = "yellow" | "pink" | "green" | "blue" | "purple" | "gray";
+
+export interface Note {
+  id: string;
+  /** texto com markdown mínimo: **negrito**, *itálico*, ~~riscado~~, # título, - lista, [ ] caixa */
+  body: string;
+  color: NoteColor;
+  pinned: boolean;
+  author?: UserId;
+  /** a nota desaparece depois desta data */
+  expiresAt?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface DB {
   expenses: Expense[];
   settlements: Settlement[];
