@@ -1,4 +1,4 @@
-import { CATEGORIES } from "@/lib/categories";
+import { category, useCategories } from "@/lib/categories";
 import { money, monthLabel } from "@/lib/format";
 import { MASK, moneyHidden } from "@/lib/privacy";
 import type { Category } from "@/lib/types";
@@ -35,11 +35,12 @@ export function TrendChart({ data, selected }: { data: { month: string; total: n
 }
 
 export function CategoryBars({ rows, total }: { rows: { category: Category; total: number }[]; total: number }) {
+  useCategories();
   if (!rows.length) return <p className="text-muted text-sm py-6 text-center">Sem despesas neste mês.</p>;
   return (
     <ul className="space-y-3.5">
       {rows.map((r) => {
-        const c = CATEGORIES[r.category];
+        const c = category(r.category);
         const pct = (r.total / total) * 100;
         return (
           <li key={r.category}>
@@ -62,6 +63,7 @@ export function CategoryBars({ rows, total }: { rows: { category: Category; tota
 }
 
 export function Donut({ rows, total }: { rows: { category: Category; total: number }[]; total: number }) {
+  useCategories();
   const R = 52;
   const C = 2 * Math.PI * R;
   let offset = 0;
@@ -77,7 +79,7 @@ export function Donut({ rows, total }: { rows: { category: Category; total: numb
             cy="70"
             r={R}
             fill="none"
-            stroke={CATEGORIES[r.category].color}
+            stroke={category(r.category).color}
             strokeWidth="16"
             strokeDasharray={`${Math.max(0, len - 1.5)} ${C}`}
             strokeDashoffset={-offset}

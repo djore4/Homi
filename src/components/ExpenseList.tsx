@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { CATEGORIES } from "@/lib/categories";
+import { category, useCategories } from "@/lib/categories";
 import { dayHeading, money, monthKey } from "@/lib/format";
 import type { Expense } from "@/lib/types";
 import { JOINT } from "@/lib/users";
@@ -21,6 +21,7 @@ export const parseFilter = (v: string | null): Filter => (v === "partilhadas" ||
 
 /** Despesas do mês, agrupadas por dia, com filtro Todas / Entre nós / Conta conjunta. */
 export function ExpenseList({ expenses, month, filter }: { expenses: Expense[]; month: string; filter: Filter }) {
+  useCategories();
   const { users: USERS } = useHousehold();
   const mes = month;
   const total = expenses.filter((e) => monthKey(e.date) === month && matches(e, filter)).reduce((s, e) => s + e.amount, 0);
@@ -81,7 +82,7 @@ export function ExpenseList({ expenses, month, filter }: { expenses: Expense[]; 
               </div>
               <ul className="card divide-y divide-line overflow-hidden">
                 {list.map((e) => {
-                  const c = CATEGORIES[e.category];
+                  const c = category(e.category);
                   const joint = e.paidBy === "joint";
                   return (
                     <li key={e.id}>

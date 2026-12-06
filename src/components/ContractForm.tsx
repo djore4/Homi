@@ -3,7 +3,7 @@
 import { useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { CATEGORIES, CATEGORY_KEYS } from "@/lib/categories";
+import { useCategories } from "@/lib/categories";
 import { contractStatus, inDays, longDate, RENEW_OPTIONS } from "@/lib/contracts";
 import { db } from "@/lib/db";
 import { currentMonth, monthLabel, shiftMonth } from "@/lib/format";
@@ -23,7 +23,8 @@ export function ContractForm({ c, users, holder }: { c?: Contract; users: Househ
   const toast = useToast();
   const [provider, setProvider] = useState(c?.provider ?? "");
   const [nif, setNif] = useState(c?.supplierNif ?? "");
-  const [category, setCategory] = useState<Category>(c?.category ?? "internet");
+  const [category, setCategory] = useState<Category>(c?.category ?? "contas");
+  const cats = useCategories();
   const [who, setWho] = useState<Payer>(c?.holder ?? holder);
   const [price, setPrice] = useState(c?.monthlyPrice != null ? String(c.monthlyPrice).replace(".", ",") : "");
   const [startDate, setStartDate] = useState(c?.startDate ?? "");
@@ -122,9 +123,10 @@ export function ContractForm({ c, users, holder }: { c?: Contract; users: Househ
         <div>
           <label className="label" htmlFor="category">Tipo</label>
           <select id="category" className="input" value={category} onChange={(e) => setCategory(e.target.value as Category)}>
-            {CATEGORY_KEYS.map((k) => (
-              <option key={k} value={k}>
-                {CATEGORIES[k].emoji} {CATEGORIES[k].label}
+            {!cats.some((k) => k.id === category) && <option value={category}>📦 Outros</option>}
+            {cats.map((k) => (
+              <option key={k.id} value={k.id}>
+                {k.emoji} {k.label}
               </option>
             ))}
           </select>

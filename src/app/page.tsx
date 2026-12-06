@@ -7,7 +7,7 @@ import { useSearchParams } from "next/navigation";
 import { db } from "@/lib/db";
 import { balance, byCategory, monthSplitBySource, monthTotal, trend, whoOwes } from "@/lib/stats";
 import { currentMonth, money, monthLabel, shiftMonth } from "@/lib/format";
-import { CATEGORIES } from "@/lib/categories";
+import { category, useCategories } from "@/lib/categories";
 import { other } from "@/lib/users";
 import type { UserId } from "@/lib/types";
 import { useAsync } from "@/lib/useAsync";
@@ -30,6 +30,7 @@ export default function Home() {
 }
 
 function HomeInner() {
+  useCategories();
   useMoneyHidden(); // redesenha ao ligar/desligar o modo privado
   const sp = useSearchParams();
   const mes = sp.get("mes") ?? "";
@@ -163,12 +164,12 @@ function HomeInner() {
         <div className="card flex items-center gap-4 p-4">
           <span
             className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl text-xl"
-            style={{ background: `color-mix(in srgb, ${CATEGORIES[top.category].color} 16%, transparent)` }}
+            style={{ background: `color-mix(in srgb, ${category(top.category).color} 16%, transparent)` }}
           >
-            {CATEGORIES[top.category].emoji}
+            {category(top.category).emoji}
           </span>
           <p className="text-sm">
-            <b>{CATEGORIES[top.category].label}</b> foi onde gastaram mais em {monthLabel(month, false)}:{" "}
+            <b>{category(top.category).label}</b> foi onde gastaram mais em {monthLabel(month, false)}:{" "}
             <b className="tnum">{money(top.total)}</b>{" "}
             <span className="text-muted">({Math.round((top.total / total) * 100)}% do total)</span>
           </p>

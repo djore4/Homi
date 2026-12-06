@@ -3,12 +3,13 @@
 import { useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { CATEGORIES, CATEGORY_KEYS } from "@/lib/categories";
+import { OTHER, categoriesLoaded, useCategories } from "@/lib/categories";
 import { db } from "@/lib/db";
 import { currentMonth, monthLabel, moneyRaw as money, shiftMonth } from "@/lib/format";
 import type { Category, Payer, UserId } from "@/lib/types";
 import { JOINT, other, type Household } from "@/lib/users";
 import { Avatar } from "./Avatar";
+import { CategoryPicker } from "./CategoryPicker";
 import { ConfirmButton } from "./DeleteButton";
 import { Icon } from "./Icons";
 import { InvoiceLink } from "./InvoiceLink";
@@ -57,9 +58,10 @@ export function ExpenseForm({
   const [active, setActive] = useState(d.active ?? true);
   const [repeat, setRepeat] = useState(false);
   const backHref = fixed ? "/contratos/" : "/";
-  const [category, setCategory] = useState<Category>(
-    CATEGORY_KEYS.includes(d.category as Category) ? (d.category as Category) : "outros",
-  );
+  const cats = useCategories();
+  const [picked, setCategory] = useState<Category>(d.category || OTHER);
+  // chave que já não existe (categoria apagada, sugestão antiga) conta como "Outros"
+  const category = !categoriesLoaded() || cats.some((c) => c.id === picked) ? picked : OTHER;
   const [paidBy, setPaidBy] = useState<Payer>(d.paidBy);
   const joint = paidBy === "joint";
   // pagador "pessoal" usado nos cálculos da divisão (na conta conjunta não há divisão)
@@ -179,31 +181,7 @@ export function ExpenseForm({
         </div>
       </section>
 
-      {/* categoria */}
-      <section className="card p-5">
-        <p className="label">Categoria</p>
-        <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
-          {CATEGORY_KEYS.map((k) => {
-            const c = CATEGORIES[k];
-            const on = category === k;
-            return (
-              <button
-                key={k}
-                type="button"
-                aria-pressed={on}
-                onClick={() => setCategory(k)}
-                className={`flex flex-col items-center gap-1 rounded-2xl border px-2 py-3 text-xs font-semibold transition active:scale-[0.97] ${
-                  on ? "text-ink" : "border-line text-muted hover:bg-soft"
-                }`}
-                style={on ? { borderColor: c.color, background: `color-mix(in srgb, ${c.color} 14%, transparent)` } : undefined}
-              >
-                <span className="text-xl leading-none">{c.emoji}</span>
-                <span className="truncate max-w-full">{c.label}</span>
-              </button>
-            );
-          })}
-        </div>
-      </section>
+      <CategoryPicker value={category} onChange={setCategory} />
 
       {/* quem pagou + divisão */}
       <section className="card space-y-6 p-5">

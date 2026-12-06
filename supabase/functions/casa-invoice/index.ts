@@ -19,26 +19,47 @@ const supa = createClient(Deno.env.get("SUPABASE_URL") ?? "", Deno.env.get("SUPA
   auth: { persistSession: false },
 });
 
-const CATEGORIES = [
-  "luz", "gas", "agua", "internet", "telemovel", "renda", "condominio", "seguros", "impostos", "supermercado",
-  "restaurantes", "takeaway", "transportes", "combustivel", "portagens", "carro", "saude", "farmacia", "ginasio",
-  "beleza", "roupa", "casa", "manutencao", "limpeza", "eletronica", "streaming", "lazer", "viagens", "educacao",
-  "criancas", "animais", "presentes", "doacoes", "poupanca", "outros",
+// Categorias vêm da tabela casa_categories (os membros podem criar mais); estas são o recurso se a leitura falhar.
+const BASE_CATEGORIES = [
+  { id: "casa", label: "Casa (renda, condomínio, obras, IMI)" },
+  { id: "contas", label: "Contas (luz, gás, água, internet, telemóvel, seguros)" },
+  { id: "supermercado", label: "Supermercado" },
+  { id: "restaurantes", label: "Restaurantes / takeaway" },
+  { id: "transportes", label: "Transportes (combustível, portagens, carro)" },
+  { id: "saude", label: "Saúde (farmácia, ginásio)" },
+  { id: "compras", label: "Compras (roupa, eletrónica, presentes)" },
+  { id: "lazer", label: "Lazer (streaming, viagens, saídas)" },
+  { id: "outros", label: "Outros" },
 ];
 
-const SCHEMA = {
-  type: "object",
-  properties: {
-    supplier: { type: "string", description: "Nome comercial curto do emitente, ex.: 'EDP Comercial', 'Continente'. Vazio se não souber." },
-    supplier_nif: { type: "string", description: "NIF/NIPC do emitente (9 dígitos), não o do cliente. Vazio se não souber." },
-    amount: { type: "string", description: "Valor que o cliente tem efetivamente de pagar, em euros com ponto decimal, ex.: '46.94'. Inclui taxas cobradas por conta de terceiros (ex.: contribuição audiovisual)." },
-    date: { type: "string", description: "Data de emissão no formato AAAA-MM-DD." },
-    due_date: { type: "string", description: "Data limite de pagamento ou de débito, AAAA-MM-DD. Vazio se não houver." },
-    category: { type: "string", enum: CATEGORIES, description: "Categoria da despesa pelo serviço principal faturado (publicidade a outros serviços não conta)." },
-  },
-  required: ["supplier", "supplier_nif", "amount", "date", "due_date", "category"],
-  additionalProperties: false,
-};
+async function categories(): Promise<{ id: string; label: string }[]> {
+  const { data } = await supa.from("casa_categories").select("id,label").order("sort");
+  if (!data?.length) return BASE_CATEGORIES;
+  const hint = new Map(BASE_CATEGORIES.map((c) => [c.id, c.label]));
+  return data.map((c) => ({ id: c.id, label: hint.get(c.id) ?? c.label }));
+}
+
+function schema(cats: { id: string; label: string }[]) {
+  return {
+    type: "object",
+    properties: {
+      supplier: { type: "string", description: "Nome comercial curto do emitente, ex.: 'EDP Comercial', 'Continente'. Vazio se não souber." },
+      supplier_nif: { type: "string", description: "NIF/NIPC do emitente (9 dígitos), não o do cliente. Vazio se não souber." },
+      amount: { type: "string", description: "Valor que o cliente tem efetivamente de pagar, em euros com ponto decimal, ex.: '46.94'. Inclui taxas cobradas por conta de terceiros (ex.: contribuição audiovisual)." },
+      date: { type: "string", description: "Data de emissão no formato AAAA-MM-DD." },
+      due_date: { type: "string", description: "Data limite de pagamento ou de débito, AAAA-MM-DD. Vazio se não houver." },
+      category: {
+        type: "string",
+        enum: cats.map((c) => c.id),
+        description:
+          "Categoria da despesa pelo serviço principal faturado (publicidade a outros serviços não conta). Opções: " +
+          cats.map((c) => `${c.id} = ${c.label}`).join("; ") + ".",
+      },
+    },
+    required: ["supplier", "supplier_nif", "amount", "date", "due_date", "category"],
+    additionalProperties: false,
+  };
+}
 
 const SYSTEM =
   "Extrais dados de faturas e recibos portugueses para uma app de despesas domésticas. " +
@@ -76,7 +97,7 @@ Deno.serve(async (req) => {
       betas: ["server-side-fallback-2026-07-01"],
       fallbacks: "default",
       system: SYSTEM,
-      output_config: { effort: "low", format: { type: "json_schema", schema: SCHEMA } },
+      output_config: { effort: "low", format: { type: "json_schema", schema: schema(await categories()) } },
       messages: [{ role: "user", content: [doc, { type: "text", text: "Extrai os dados desta fatura." }] }],
     });
 

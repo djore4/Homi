@@ -1,7 +1,5 @@
-import { CATEGORY_KEYS } from "./categories";
 import type { InvoiceScan } from "./invoiceScan";
 import { supabaseBrowser } from "./supabase/client";
-import type { Category } from "./types";
 
 /**
  * Leitura da fatura com IA (edge function casa-invoice). Devolve null quando a IA não está
@@ -21,7 +19,7 @@ export async function readInvoiceAI(path: string): Promise<InvoiceScan | null> {
       supplierNif: /^\d{9}$/.test(d.supplier_nif ?? "") ? d.supplier_nif : undefined,
       amount: Number.isFinite(n) && n > 0 ? n.toFixed(2).replace(".", ",") : undefined,
       date: iso(d.date),
-      category: CATEGORY_KEYS.includes(d.category as Category) ? (d.category as Category) : undefined,
+      category: d.category?.trim() || undefined,
     };
   } catch (e) {
     console.error("readInvoiceAI", e);
