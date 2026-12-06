@@ -3,42 +3,8 @@ export type UserId = "a" | "b";
 /** Quem pagou: um dos dois (entra na conta corrente) ou a conta conjunta (só relatório). */
 export type Payer = UserId | "joint";
 
-export type Category =
-  | "luz"
-  | "gas"
-  | "agua"
-  | "internet"
-  | "telemovel"
-  | "renda"
-  | "condominio"
-  | "seguros"
-  | "impostos"
-  | "supermercado"
-  | "restaurantes"
-  | "takeaway"
-  | "transportes"
-  | "combustivel"
-  | "portagens"
-  | "carro"
-  | "saude"
-  | "farmacia"
-  | "ginasio"
-  | "beleza"
-  | "roupa"
-  | "casa"
-  | "manutencao"
-  | "limpeza"
-  | "eletronica"
-  | "streaming"
-  | "lazer"
-  | "viagens"
-  | "educacao"
-  | "criancas"
-  | "animais"
-  | "presentes"
-  | "doacoes"
-  | "poupanca"
-  | "outros";
+/** Chave de uma categoria (tabela casa_categories). */
+export type Category = string;
 
 export interface Expense {
   id: string;

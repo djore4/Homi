@@ -127,21 +127,21 @@ export function guessDate(text: string): string | undefined {
 
 /** Categoria por palavras-chave no nome do fornecedor e no texto. A ordem conta: o mais específico primeiro. */
 const CATEGORY_RULES: [Category, RegExp][] = [
-  ["streaming", /\b(netflix|spotify|disney|hbo|max|prime video|apple\.com|youtube premium|dazn|sporttv)\b/],
+  ["lazer", /\b(netflix|spotify|disney|hbo|max|prime video|apple\.com|youtube premium|dazn|sporttv)\b/],
   ["supermercado", /\b(continente|pingo doce|lidl|auchan|mercadona|minipreco|intermarche|aldi|el corte ingles supermercado|froiz|e\.leclerc|recheio|makro)\b/],
-  ["farmacia", /\bfarmacia\b/],
-  ["combustivel", /\b(combustivel|gasoleo|gasolina|galp|repsol|prio|cepsa|bp portugal)\b/],
-  ["portagens", /\b(via verde|portagem|portagens|brisa|estacionamento|emel)\b/],
-  ["seguros", /\b(seguro|seguros|apolice|fidelidade|tranquilidade|allianz|ageas|generali|zurich|ok! ?teleseguros|logo seguros|mapfre)\b/],
-  ["condominio", /\bcondominio\b/],
-  ["agua", /\b(agua|aguas|saneamento|residuos|epal|indaqua|smas)\b/],
-  ["gas", /\b(gas natural|gas propano|gas butano)\b/],
-  ["luz", /\b(eletricidade|electricidade|energia eletrica|energia electrica|edp|endesa|iberdrola|goldenergy|luzboa|coopernico|plenitude|kwh|kva|potencia contratada|ponto entrega)\b/],
-  ["telemovel", /\b(telemovel|tarifario movel|servico movel)\b/],
-  ["internet", /\b(meo|nos comunicacoes|vodafone|nowo|digi|fibra|internet|televisao|telecomunicacoes)\b/],
-  ["ginasio", /\b(ginasio|fitness|holmes place|solinca|fitness up)\b/],
+  ["saude", /\bfarmacia\b/],
+  ["transportes", /\b(combustivel|gasoleo|gasolina|galp|repsol|prio|cepsa|bp portugal)\b/],
+  ["transportes", /\b(via verde|portagem|portagens|brisa|estacionamento|emel)\b/],
+  ["contas", /\b(seguro|seguros|apolice|fidelidade|tranquilidade|allianz|ageas|generali|zurich|ok! ?teleseguros|logo seguros|mapfre)\b/],
+  ["casa", /\bcondominio\b/],
+  ["contas", /\b(agua|aguas|saneamento|residuos|epal|indaqua|smas)\b/],
+  ["contas", /\b(gas natural|gas propano|gas butano)\b/],
+  ["contas", /\b(eletricidade|electricidade|energia eletrica|energia electrica|edp|endesa|iberdrola|goldenergy|luzboa|coopernico|plenitude|kwh|kva|potencia contratada|ponto entrega)\b/],
+  ["contas", /\b(telemovel|tarifario movel|servico movel)\b/],
+  ["contas", /\b(meo|nos comunicacoes|vodafone|nowo|digi|fibra|internet|televisao|telecomunicacoes)\b/],
+  ["saude", /\b(ginasio|fitness|holmes place|solinca|fitness up)\b/],
   ["saude", /\b(clinica|hospital|consulta|cuf|lusiadas|luz saude|medicina|dentaria)\b/],
-  ["impostos", /\b(autoridade tributaria|imi|iuc)\b/],
+  ["casa", /\b(autoridade tributaria|imi|iuc)\b/],
 ];
 
 export function guessCategory(text: string, supplier?: string): Category | undefined {

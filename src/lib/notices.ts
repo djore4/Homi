@@ -1,4 +1,4 @@
-import { CATEGORIES } from "./categories";
+import { category } from "./categories";
 import { contractStatus, inDays, longDate, priceInfo } from "./contracts";
 import { currentMonth, money, monthKey, monthLabel } from "./format";
 import type { Activity, Contract, Expense, UserId } from "./types";
@@ -23,7 +23,7 @@ export function buildNotices(contracts: Contract[], expenses: Expense[], today =
   const out: Notice[] = [];
   for (const c of contracts) {
     if (!c.active) continue;
-    const emoji = CATEGORIES[c.category]?.emoji ?? "📄";
+    const emoji = category(c.category).emoji;
     const href = `/contratos/editar/?id=${c.id}`;
     const st = contractStatus(c, today);
     const what = c.autoRenew ? "renova" : "a fidelização acaba";

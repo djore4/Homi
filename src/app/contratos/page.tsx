@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { db } from "@/lib/db";
-import { CATEGORIES } from "@/lib/categories";
+import { category, useCategories } from "@/lib/categories";
 import { contractStatus, inDays, longDate, priceInfo, type ContractStatus } from "@/lib/contracts";
 import { money, monthLabel } from "@/lib/format";
 import { useMoneyHidden } from "@/lib/privacy";
@@ -15,6 +15,7 @@ import { Icon } from "@/components/Icons";
 import { ErrorCard, ListSkeleton } from "@/components/Skeleton";
 
 export default function Contratos() {
+  useCategories();
   useMoneyHidden();
   const { data, error } = useAsync(async () => {
     const [contracts, recurring, expenses] = await Promise.all([db.contracts(), db.recurring(), db.expenses()]);
@@ -65,7 +66,7 @@ export default function Contratos() {
                 {upcoming.map(({ c, st }) => (
                   <li key={c.id}>
                     <Link href={`/contratos/editar/?id=${c.id}`} className={`card flex items-center gap-3 border-l-4 p-4 transition hover:bg-soft/60 ${LEVEL[st.kind === "free" ? "free" : st.level].border}`}>
-                      <span className="text-xl">{CATEGORIES[c.category]?.emoji ?? "📄"}</span>
+                      <span className="text-xl">{category(c.category).emoji}</span>
                       <div className="min-w-0 flex-1">
                         <p className="truncate font-semibold">{c.provider}</p>
                         <p className="text-sm text-muted">{deadlineText(c, st)}</p>
@@ -145,8 +146,9 @@ function holderLabel(h: Payer, users: ReturnType<typeof useHousehold>["users"]) 
 }
 
 function ContractRow({ c, st, expenses }: { c: Contract; st: ContractStatus; expenses: Expense[] }) {
+  useCategories();
   const { users } = useHousehold();
-  const cat = CATEGORIES[c.category] ?? CATEGORIES.outros;
+  const cat = category(c.category);
   const p = priceInfo(c, expenses);
   return (
     <li>
@@ -185,6 +187,7 @@ function ContractRow({ c, st, expenses }: { c: Contract; st: ContractStatus; exp
 }
 
 function FixedSection({ recurring, contracts }: { recurring: RecurringExpense[]; contracts: Contract[] }) {
+  useCategories();
   const { users } = useHousehold();
   const fromContract = new Map(contracts.filter((c) => c.recurringId).map((c) => [c.recurringId!, c.provider]));
   const active = recurring.filter((r) => r.active);
@@ -207,7 +210,7 @@ function FixedSection({ recurring, contracts }: { recurring: RecurringExpense[];
       ) : (
         <ul className="card divide-y divide-line overflow-hidden">
           {recurring.map((r) => {
-            const c = CATEGORIES[r.category] ?? CATEGORIES.outros;
+            const c = category(r.category);
             return (
               <li key={r.id}>
                 <Link href={`/contratos/fixas/editar/?id=${r.id}`} className={`flex items-center gap-3.5 p-4 pr-5 transition hover:bg-soft/60 ${r.active ? "" : "opacity-55"}`}>
