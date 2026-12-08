@@ -1,5 +1,5 @@
 import { supabaseBrowser } from "./supabase/client";
-import type { Activity, Category, Contract, Expense, FamilyEvent, HomeList, ListItem, Note, NoteColor, Recurrence, RecurringExpense, Settlement, UserId } from "./types";
+import type { Activity, Category, Contract, Expense, FamilyEvent, HomeList, KidSlot, ListItem, Note, NoteColor, Recurrence, RecurringExpense, Settlement, UserId } from "./types";
 
 /** Data em que um item concluído em `from` volta a "por fazer". */
 export function nextReappear(r: Recurrence, from = new Date()): Date {
@@ -156,6 +156,12 @@ export const db = {
   async profiles(): Promise<{ slot: UserId; name: string; color: string | null }[]> {
     const s = supabaseBrowser();
     return check(await s.from("casa_members").select("slot,name,color"), "members") as any;
+  },
+  /** Filhos (nome e cor), para a agenda. Antes da migração casa_kids devolve []. */
+  async kids(): Promise<{ slot: KidSlot; name: string; color: string }[]> {
+    const s = supabaseBrowser();
+    const { data, error } = await s.from("casa_kids").select("slot,name,color").order("slot");
+    return error ? [] : (data as any);
   },
   /** Só altera a cor do próprio; a base de dados recusa se for a cor da outra pessoa. */
   async setMyColor(color: string) {
