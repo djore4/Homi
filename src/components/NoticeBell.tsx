@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { db } from "@/lib/db";
-import { activityNotices, ago, buildNotices, type Notice } from "@/lib/notices";
+import { activityNotices, ago, buildNotices, eventNotices, type Notice } from "@/lib/notices";
 import { MASK, moneyHidden, useMoneyHidden } from "@/lib/privacy";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import { useAsync } from "@/lib/useAsync";
@@ -32,13 +32,17 @@ export function NoticeBell() {
   const ref = useRef<HTMLDivElement>(null);
   // volta a calcular ao mudar de página (ex.: depois de editar um contrato)
   const { data, reload } = useAsync(async () => {
-    const [contracts, expenses, dismissed, activity] = await Promise.all([
+    const [contracts, expenses, dismissed, activity, events] = await Promise.all([
       db.contracts(),
       db.expenses(),
       db.dismissedNotices(),
       db.activity(slot).catch((e) => (console.error(e), [])),
+      db.events().catch(() => []),
     ]);
-    return { notices: [...buildNotices(contracts, expenses), ...activityNotices(activity)], dismissed };
+    return {
+      notices: [...eventNotices(events, slot), ...buildNotices(contracts, expenses), ...activityNotices(activity)],
+      dismissed,
+    };
   }, [path, slot]);
   const notices = data?.notices ?? [];
   const unread = notices.filter((n) => !data?.dismissed.has(n.key));

@@ -1,5 +1,5 @@
 import { supabaseBrowser } from "./supabase/client";
-import type { Activity, Category, Contract, Expense, HomeList, ListItem, Note, NoteColor, Recurrence, RecurringExpense, Settlement, UserId } from "./types";
+import type { Activity, Category, Contract, Expense, FamilyEvent, HomeList, ListItem, Note, NoteColor, Recurrence, RecurringExpense, Settlement, UserId } from "./types";
 
 /** Data em que um item concluído em `from` volta a "por fazer". */
 export function nextReappear(r: Recurrence, from = new Date()): Date {
@@ -472,6 +472,49 @@ export const db = {
   async removeNote(id: string) {
     const s = supabaseBrowser();
     check(await s.from("casa_notes").delete().eq("id", id), "removeNote");
+  },
+
+  /* ----- agenda ----- */
+  async events(): Promise<FamilyEvent[]> {
+    const s = supabaseBrowser();
+    const rows = check(await s.from("casa_events").select("*").order("start_date"), "events") as any[];
+    return rows.map(
+      (r): FamilyEvent => ({
+        id: r.id,
+        title: r.title,
+        kind: r.kind,
+        who: r.who,
+        start: r.start_date,
+        end: r.end_date,
+        startTime: r.start_time?.slice(0, 5) ?? undefined,
+        endTime: r.end_time?.slice(0, 5) ?? undefined,
+        repeat: r.repeat,
+        location: r.location ?? undefined,
+        notes: r.notes ?? undefined,
+        author: r.author ?? undefined,
+      }),
+    );
+  },
+  async saveEvent(e: Omit<FamilyEvent, "id" | "author">, id?: string) {
+    const s = supabaseBrowser();
+    const row = {
+      title: e.title,
+      kind: e.kind,
+      who: e.who,
+      start_date: e.start,
+      end_date: e.end < e.start ? e.start : e.end,
+      start_time: e.startTime || null,
+      end_time: e.startTime && e.endTime ? e.endTime : null,
+      repeat: e.repeat,
+      location: e.location || null,
+      notes: e.notes || null,
+    };
+    if (id) check(await s.from("casa_events").update({ ...row, updated_at: new Date().toISOString() }).eq("id", id), "saveEvent");
+    else check(await s.from("casa_events").insert(row), "saveEvent");
+  },
+  async removeEvent(id: string) {
+    const s = supabaseBrowser();
+    check(await s.from("casa_events").delete().eq("id", id), "removeEvent");
   },
 };
 

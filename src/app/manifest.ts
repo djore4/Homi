@@ -9,7 +9,7 @@ export default function manifest(): MetadataRoute.Manifest {
     id: `${BP}/`,
     name: "Homi",
     short_name: "Homi",
-    description: "Despesas, conta corrente e listas da casa, a dois.",
+    description: "Despesas, agenda, conta corrente e listas da casa, a dois.",
     lang: "pt-PT",
     start_url: `${BP}/`,
     scope: `${BP}/`,
@@ -25,6 +25,7 @@ export default function manifest(): MetadataRoute.Manifest {
     ],
     shortcuts: [
       { name: "Nova despesa", url: `${BP}/despesas/nova/`, icons: [{ src: `${BP}/icons/icon-192.png`, sizes: "192x192" }] },
+      { name: "Agenda", url: `${BP}/agenda/`, icons: [{ src: `${BP}/icons/icon-192.png`, sizes: "192x192" }] },
       { name: "Listas e notas", url: `${BP}/listas/`, icons: [{ src: `${BP}/icons/icon-192.png`, sizes: "192x192" }] },
     ],
   };

@@ -117,6 +117,28 @@ export interface Note {
   updatedAt: string;
 }
 
+export type EventKind = "ferias" | "saude" | "escola" | "festa" | "trabalho" | "casa" | "outro";
+/** para quem é o evento: uma pessoa, os dois/família, ou os filhos */
+export type EventWho = UserId | "todos" | "filhos";
+export type EventRepeat = "none" | "weekly" | "monthly" | "yearly";
+
+export interface FamilyEvent {
+  id: string;
+  title: string;
+  kind: EventKind;
+  who: EventWho;
+  /** AAAA-MM-DD; para um só dia, end = start */
+  start: string;
+  end: string;
+  /** HH:MM; vazio = dia inteiro */
+  startTime?: string;
+  endTime?: string;
+  repeat: EventRepeat;
+  location?: string;
+  notes?: string;
+  author?: UserId;
+}
+
 export interface DB {
   expenses: Expense[];
   settlements: Settlement[];
