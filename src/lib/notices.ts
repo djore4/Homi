@@ -1,7 +1,8 @@
 import { category } from "./categories";
 import { contractStatus, inDays, longDate, priceInfo } from "./contracts";
 import { currentMonth, money, monthKey, monthLabel } from "./format";
-import type { Activity, Contract, Expense, UserId } from "./types";
+import { addDays, occurrences, todayIso, whenLabel } from "./agenda";
+import type { Activity, Contract, Expense, FamilyEvent, UserId } from "./types";
 
 export interface Notice {
   /** chave estável: o mesmo aviso não volta depois de dispensado, mas um novo patamar (7 dias, atraso) volta */
@@ -121,4 +122,20 @@ export function activityNotices(acts: Activity[]): Notice[] {
     who: a.actor,
     at: a.updatedAt,
   }));
+}
+
+/** Lembretes da agenda: o que há hoje e amanhã (da família e da própria pessoa, não da outra). */
+export function eventNotices(events: FamilyEvent[], me: UserId, today = todayIso()): Notice[] {
+  const tomorrow = addDays(today, 1);
+  return occurrences(events, [], today, tomorrow)
+    .filter((o) => o.who !== (me === "a" ? "b" : "a"))
+    .filter((o) => o.start === today || o.start === tomorrow)
+    .map((o) => ({
+      key: `ev:${o.key}`,
+      tone: o.start === today ? "warn" : "info",
+      emoji: o.emoji,
+      title: `${o.start === today ? "Hoje" : "Amanhã"}: ${o.title}`,
+      body: [whenLabel(o), o.location].filter(Boolean).join(" · "),
+      href: `/agenda/?dia=${o.start}`,
+    }));
 }
