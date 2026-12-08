@@ -27,7 +27,7 @@ import {
   whenLabel,
   type Occurrence,
 } from "@/lib/agenda";
-import type { EventKind, EventRepeat, EventWho, FamilyEvent } from "@/lib/types";
+import { isKid, type EventKind, type EventRepeat, type EventWho, type FamilyEvent } from "@/lib/types";
 import { useHousehold } from "@/components/AppShell";
 import { Avatar } from "@/components/Avatar";
 import { Icon } from "@/components/Icons";
@@ -212,15 +212,15 @@ function AgendaBody({
 
 /* ---------- filtro "para quem" ---------- */
 function WhoFilter({ value, onChange }: { value: EventWho | "all"; onChange: (w: EventWho | "all") => void }) {
-  const { users } = useHousehold();
+  const { users, kids } = useHousehold();
   const opts: [EventWho | "all", string][] = [
     ["all", "Tudo"],
     ["a", users.a.name],
     ["b", users.b.name],
-    ["filhos", "Filhos"],
+    ...(kids.length ? kids.map((k): [EventWho, string] => [k.slot, k.name]) : [["filhos", "Filhos"] as [EventWho, string]]),
   ];
   return (
-    <div className="seg max-w-md" role="group" aria-label="Mostrar a agenda de">
+    <div className="seg max-w-xl" role="group" aria-label="Mostrar a agenda de">
       {opts.map(([k, label]) => (
         <button key={k} type="button" aria-pressed={value === k} onClick={() => onChange(k)}>
           <span className="truncate">{label}</span>
@@ -379,9 +379,17 @@ function DayPanel({
 }
 
 function WhoBadge({ who }: { who?: EventWho }) {
-  const { users } = useHousehold();
+  const { users, kids } = useHousehold();
   if (!who) return null;
   if (who === "a" || who === "b") return <Avatar name={users[who].name} color={users[who].color} size="xs" />;
+  if (isKid(who)) {
+    const k = kids.find((x) => x.slot === who);
+    return k ? (
+      <span title={k.name}>
+        <Avatar name={k.name} color={k.color} size="xs" />
+      </span>
+    ) : null;
+  }
   return (
     <span className="text-sm" title={who === "filhos" ? "Filhos" : "Família"} aria-label={who === "filhos" ? "Filhos" : "Família"}>
       {who === "filhos" ? "🧒" : "👨‍👩‍👧"}
@@ -598,7 +606,7 @@ function EventModal({
   onSaved: () => void;
 }) {
   const toast = useToast();
-  const { users } = useHousehold();
+  const { users, kids } = useHousehold();
   const open = !!event || !!newDay;
   const [title, setTitle] = useState("");
   const [kind, setKind] = useState<EventKind>("outro");
@@ -658,11 +666,12 @@ function EventModal({
     }
   }
 
-  const whoOpts: [EventWho, string][] = [
-    ["todos", "Família"],
-    ["a", users.a.name],
-    ["b", users.b.name],
-    ["filhos", "Filhos"],
+  const whoOpts: [EventWho, string, string?][] = [
+    ["todos", "👨‍👩‍👧 Família"],
+    ["a", users.a.name, users.a.color],
+    ["b", users.b.name, users.b.color],
+    ...kids.map((k): [EventWho, string, string] => [k.slot, k.name, k.color]),
+    ["filhos", kids.length ? `🧒 ${kids.map((k) => k.name).join(" e ")}` : "🧒 Filhos"],
   ];
 
   return (
@@ -711,10 +720,17 @@ function EventModal({
 
         <div>
           <p className="label">Para quem</p>
-          <div className="seg" role="group" aria-label="Para quem">
-            {whoOpts.map(([k, l]) => (
-              <button key={k} type="button" aria-pressed={who === k} onClick={() => setWho(k)}>
-                <span className="truncate">{l}</span>
+          <div className="flex flex-wrap gap-1.5" role="group" aria-label="Para quem">
+            {whoOpts.map(([k, l, c]) => (
+              <button
+                key={k}
+                type="button"
+                aria-pressed={who === k}
+                onClick={() => setWho(k)}
+                className={`chip !px-3 !py-1.5 !text-sm transition ${who === k ? "!bg-ink !text-bg" : "hover:text-ink"}`}
+              >
+                {c && <span className="h-2.5 w-2.5 rounded-full" style={{ background: c }} />}
+                {l}
               </button>
             ))}
           </div>

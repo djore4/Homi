@@ -119,7 +119,9 @@ export interface Note {
 
 export type EventKind = "ferias" | "saude" | "escola" | "festa" | "trabalho" | "casa" | "outro";
 /** para quem é o evento: uma pessoa, os dois/família, ou os filhos */
-export type EventWho = UserId | "todos" | "filhos";
+export type KidSlot = "k1" | "k2" | "k3" | "k4";
+export type EventWho = UserId | "todos" | "filhos" | KidSlot;
+export const isKid = (w?: string): w is KidSlot => !!w && /^k\d$/.test(w);
 export type EventRepeat = "none" | "weekly" | "monthly" | "yearly";
 
 export interface FamilyEvent {

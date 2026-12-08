@@ -1,5 +1,5 @@
 import { db } from "./db";
-import type { UserId } from "./types";
+import type { KidSlot, UserId } from "./types";
 
 export const USER_COLORS: Record<UserId, string> = { a: "#e8603f", b: "#1f9a80" };
 
@@ -22,16 +22,19 @@ export const other = (u: UserId): UserId => (u === "a" ? "b" : "a");
 export interface Household {
   me: UserId;
   users: Record<UserId, { name: string; color: string }>;
+  /** filhos, para a agenda (pode estar vazio) */
+  kids: { slot: KidSlot; name: string; color: string }[];
 }
 
 /** Quem está autenticado e os nomes dos dois membros. */
 export async function household(): Promise<Household> {
-  const [me, profiles] = await Promise.all([db.me(), db.profiles()]);
+  const [me, profiles, kids] = await Promise.all([db.me(), db.profiles(), db.kids()]);
   const name = (slot: UserId, fallback: string) =>
     profiles.find((p) => p.slot === slot)?.name ?? fallback;
   const color = (slot: UserId) => profiles.find((p) => p.slot === slot)?.color || USER_COLORS[slot];
   return {
     me: me?.slot ?? "a",
+    kids,
     users: {
       a: { name: name("a", "Pessoa A"), color: color("a") },
       b: { name: name("b", "Pessoa B"), color: color("b") },

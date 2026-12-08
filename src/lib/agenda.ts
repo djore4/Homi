@@ -1,5 +1,5 @@
 import { contractStatus, isoDay } from "./contracts";
-import type { Contract, EventKind, EventRepeat, EventWho, FamilyEvent } from "./types";
+import { isKid, type Contract, EventKind, EventRepeat, EventWho, FamilyEvent } from "./types";
 
 /** Tipos de evento: cada um tem a sua cor no calendário. "prazo" vem dos contratos (só leitura). */
 export const KINDS: Record<EventKind, { label: string; emoji: string; color: string }> = {
@@ -115,7 +115,7 @@ function contractOccurrences(contracts: Contract[], from: string, to: string): O
 
 export function occurrences(events: FamilyEvent[], contracts: Contract[], from: string, to: string, who?: EventWho | "all") {
   const list = events
-    .filter((e) => !who || who === "all" || e.who === who || e.who === "todos")
+    .filter((e) => !who || who === "all" || e.who === who || e.who === "todos" || (isKid(who) && e.who === "filhos"))
     .flatMap((e) => expand(e, from, to));
   return [...list, ...(who && who !== "all" ? [] : contractOccurrences(contracts, from, to))].sort(sortOcc);
 }
