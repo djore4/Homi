@@ -6,12 +6,17 @@ export const KINDS: Record<EventKind, { label: string; emoji: string; color: str
   ferias: { label: "Férias", emoji: "🏖️", color: "#14b8a6" },
   saude: { label: "Saúde", emoji: "🩺", color: "#ef4444" },
   escola: { label: "Escola", emoji: "🎒", color: "#f59e0b" },
-  festa: { label: "Festas e aniversários", emoji: "🎉", color: "#ec4899" },
+  festa: { label: "Festas", emoji: "🎉", color: "#ec4899" },
   trabalho: { label: "Trabalho", emoji: "💼", color: "#6366f1" },
   casa: { label: "Casa", emoji: "🏠", color: "#22c55e" },
   outro: { label: "Outro", emoji: "📅", color: "#64748b" },
 };
 export const KIND_ORDER = Object.keys(KINDS) as EventKind[];
+/** Um aniversário guarda-se como festa que se repete todos os anos, num só dia. */
+export const isBirthday = (e: Pick<FamilyEvent, "kind" | "repeat">) => e.kind === "festa" && e.repeat === "yearly";
+export const BIRTHDAY = { label: "Aniversários", emoji: "🎂", color: "#ec4899" };
+export const birthdayTitle = (t: string) => (/anivers/i.test(t) ? t : `Aniversário: ${t}`);
+
 export const DEADLINE = { label: "Prazos de contratos", emoji: "📄", color: "#8b5cf6" };
 
 export const REPEATS: { key: EventRepeat; label: string }[] = [
@@ -33,6 +38,8 @@ export interface Occurrence {
   endTime?: string;
   who?: EventWho;
   location?: string;
+  /** aniversários: idade que faz (se a data guardada for a de nascimento) */
+  age?: number;
   event?: FamilyEvent;
   /** prazos de contratos: abre o contrato */
   href?: string;
@@ -60,10 +67,12 @@ function addMonthsClamped(iso: string, n: number, dom: number) {
 function expand(e: FamilyEvent, from: string, to: string): Occurrence[] {
   const span = diffDays(e.start, e.end);
   const k = KINDS[e.kind] ?? KINDS.outro;
+  const bday = isBirthday(e);
   const occ = (start: string): Occurrence => ({
     key: `${e.id}:${start}`,
-    title: e.title,
-    emoji: k.emoji,
+    title: bday ? birthdayTitle(e.title) : e.title,
+    emoji: bday ? BIRTHDAY.emoji : k.emoji,
+    age: bday && start > e.start ? Number(start.slice(0, 4)) - Number(e.start.slice(0, 4)) : undefined,
     color: k.color,
     start,
     end: addDays(start, span),
@@ -175,6 +184,7 @@ export const monthTitle = (ym: string) => fmt(`${ym}-01`, { month: "long", year:
 
 /** "10:00–11:30", "dia inteiro", "12 ago – 20 ago" */
 export function whenLabel(o: Occurrence) {
+  if (o.event && isBirthday(o.event)) return o.age ? `faz ${o.age} ${o.age === 1 ? "ano" : "anos"}` : "Aniversário";
   const multi = o.end > o.start;
   const time = o.startTime ? `${o.startTime}${o.endTime ? `–${o.endTime}` : ""}` : "";
   if (multi) return `${dayMonth(o.start)} – ${dayMonth(o.end)}${time ? ` · ${time}` : ""}`;

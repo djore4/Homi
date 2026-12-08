@@ -7,6 +7,7 @@ import { useAsync } from "@/lib/useAsync";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import { shiftMonth } from "@/lib/format";
 import {
+  BIRTHDAY,
   DEADLINE,
   KINDS,
   KIND_ORDER,
@@ -18,6 +19,7 @@ import {
   dayMonth,
   diffDays,
   holiday,
+  isBirthday,
   longDay,
   monthTitle,
   occurrences,
@@ -323,7 +325,10 @@ function MonthGrid({
 
 function Legend({ occ }: { occ: Occurrence[] }) {
   const used = new Set(occ.map((o) => o.color));
-  const items = [...KIND_ORDER.map((k) => KINDS[k]), DEADLINE].filter((k) => used.has(k.color));
+  const hasBday = occ.some((o) => o.event && isBirthday(o.event));
+  const items = [...KIND_ORDER.map((k) => (k === "festa" && hasBday ? { ...KINDS[k], label: "Festas e aniversários" } : KINDS[k])), DEADLINE].filter((k) =>
+    used.has(k.color),
+  );
   if (!items.length) return null;
   return (
     <div className="mt-3 flex flex-wrap gap-x-3 gap-y-1.5 px-1">
@@ -529,7 +534,7 @@ function UpRow({ o, today, onClick }: { o: Occurrence; today: string; onClick: (
         </span>
         <span className="block truncate text-xs text-muted">
           {whenLabel(o)}
-          {o.event && o.event.repeat !== "none" ? ` · ${REPEAT_LABEL[o.event.repeat]}` : ""}
+          {o.event && o.event.repeat !== "none" && !isBirthday(o.event) ? ` · ${REPEAT_LABEL[o.event.repeat]}` : ""}
           {o.location ? ` · ${o.location}` : ""}
         </span>
         <span className={`mt-0.5 block text-[0.7rem] font-semibold ${soon ? "text-accent" : "text-muted"}`}>{countdown(o, today)}</span>
@@ -594,6 +599,35 @@ function YearStrip({ year, occ, month, onPick }: { year: string; occ: Occurrence
 }
 
 /* ---------- marcar / editar ---------- */
+/** Tipo no formulário: os tipos da base de dados + "aniversário" (festa anual, um só dia). */
+type FormKind = EventKind | "aniversario";
+const FORM_KINDS: FormKind[] = ["ferias", "saude", "escola", "aniversario", "festa", "trabalho", "casa", "outro"];
+const formKindMeta = (k: FormKind) => (k === "aniversario" ? { ...BIRTHDAY, label: "Aniversário" } : KINDS[k]);
+
+const PLACEHOLDER: Record<FormKind, string> = {
+  ferias: "Ex.: Férias no Algarve",
+  saude: "Ex.: Consulta pediatra, dentista…",
+  escola: "Ex.: Festa de Natal da escola, reunião de pais…",
+  aniversario: "De quem? Ex.: Avó Lurdes",
+  festa: "Ex.: Jantar de anos do Rui, casamento…",
+  trabalho: "Ex.: Viagem a Madrid",
+  casa: "Ex.: Técnico da caldeira",
+  outro: "O quê?",
+};
+
+/** Data por extenso, para não depender do formato do telemóvel (12/08 vs 08/12). */
+function DateHint({ iso }: { iso: string }) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(iso)) return null;
+  const hol = holiday(iso);
+  return (
+    <span className="mt-1 block px-1 text-xs text-muted first-letter:uppercase">
+      {longDay(iso)}
+      {iso.slice(0, 4) !== todayIso().slice(0, 4) ? ` de ${iso.slice(0, 4)}` : ""}
+      {hol ? <span className="text-danger"> · feriado</span> : null}
+    </span>
+  );
+}
+
 function EventModal({
   event,
   newDay,
@@ -609,10 +643,11 @@ function EventModal({
   const { users, kids } = useHousehold();
   const open = !!event || !!newDay;
   const [title, setTitle] = useState("");
-  const [kind, setKind] = useState<EventKind>("outro");
+  const [kind, setKind] = useState<FormKind>("outro");
   const [who, setWho] = useState<EventWho>("todos");
   const [start, setStart] = useState("");
   const [end, setEnd] = useState("");
+  const [multi, setMulti] = useState(false);
   const [allDay, setAllDay] = useState(true);
   const [startTime, setStartTime] = useState("");
   const [endTime, setEndTime] = useState("");
@@ -625,32 +660,49 @@ function EventModal({
     if (!open) return;
     const d = event?.start ?? newDay ?? todayIso();
     setTitle(event?.title ?? "");
-    setKind(event?.kind ?? "outro");
+    setKind(event ? (isBirthday(event) ? "aniversario" : event.kind) : "outro");
     setWho(event?.who ?? "todos");
     setStart(d);
     setEnd(event?.end ?? d);
+    setMulti(!!event && event.end > event.start);
     setAllDay(!event?.startTime);
     setStartTime(event?.startTime ?? "09:00");
     setEndTime(event?.endTime ?? "");
-    setRepeat(event?.repeat ?? "none");
+    setRepeat(event && !isBirthday(event) ? event.repeat : "none");
     setLocation(event?.location ?? "");
     setNotes(event?.notes ?? "");
   }, [open, event, newDay]);
 
+  // o que cada tipo precisa: aniversário = um dia, o dia todo, todos os anos; férias = vários dias, o dia todo
+  const bday = kind === "aniversario";
+  const isTrip = kind === "ferias";
+  const showMultiToggle = !bday && !isTrip;
+  const showEnd = isTrip || (multi && !bday);
+  const showTime = !bday && !isTrip;
+  const timed = showTime && !allDay;
+  const showRepeat = !bday && !isTrip;
+  const endOk = !showEnd || (end !== "" && end >= start);
+  const timeOk = !timed || !endTime || endTime > startTime;
+
+  function pickKind(k: FormKind) {
+    setKind(k);
+    if (k === "ferias" && end <= start) setEnd(addDays(start, 6)); // uma semana, para ajustar
+  }
+
   async function save() {
-    if (!title.trim() || !start || busy) return;
+    if (!title.trim() || !start || !endOk || !timeOk || busy) return;
     setBusy(true);
     try {
       await db.saveEvent(
         {
           title: title.trim(),
-          kind,
+          kind: bday ? "festa" : kind,
           who,
           start,
-          end: end && end >= start ? end : start,
-          startTime: allDay ? undefined : startTime || undefined,
-          endTime: allDay ? undefined : endTime || undefined,
-          repeat,
+          end: showEnd ? end : start,
+          startTime: timed ? startTime || undefined : undefined,
+          endTime: timed ? endTime || undefined : undefined,
+          repeat: bday ? "yearly" : showRepeat ? repeat : "none",
           location: location.trim() || undefined,
           notes: notes.trim() || undefined,
         },
@@ -683,43 +735,41 @@ function EventModal({
         }}
         className="space-y-4"
       >
+        <div>
+          <p className="label">Tipo</p>
+          <div className="flex flex-wrap gap-1.5">
+            {FORM_KINDS.map((k) => {
+              const m = formKindMeta(k);
+              return (
+                <button
+                  key={k}
+                  type="button"
+                  aria-pressed={kind === k}
+                  onClick={() => pickKind(k)}
+                  className="chip !px-3 !py-1.5 !text-sm transition"
+                  style={
+                    kind === k
+                      ? { background: m.color, color: "#fff" }
+                      : { background: `color-mix(in srgb, ${m.color} 12%, var(--card))`, color: "var(--ink)" }
+                  }
+                >
+                  {m.emoji} {m.label}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
         <input
           value={title}
           onChange={(e) => setTitle(e.target.value)}
           className="input"
-          placeholder="Ex.: Consulta pediatra, Festa de Natal da escola…"
-          aria-label="O quê"
-          autoFocus
+          placeholder={PLACEHOLDER[kind]}
+          aria-label={bday ? "De quem é o aniversário" : "O quê"}
         />
 
         <div>
-          <p className="label">Tipo</p>
-          <div className="flex flex-wrap gap-1.5">
-            {KIND_ORDER.map((k) => (
-              <button
-                key={k}
-                type="button"
-                aria-pressed={kind === k}
-                onClick={() => {
-                  setKind(k);
-                  // aniversários repetem-se todos os anos
-                  if (k === "festa" && !event && repeat === "none" && /anivers/i.test(title)) setRepeat("yearly");
-                }}
-                className="chip !px-3 !py-1.5 !text-sm transition"
-                style={
-                  kind === k
-                    ? { background: KINDS[k].color, color: "#fff" }
-                    : { background: `color-mix(in srgb, ${KINDS[k].color} 12%, var(--card))`, color: "var(--ink)" }
-                }
-              >
-                {KINDS[k].emoji} {KINDS[k].label}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        <div>
-          <p className="label">Para quem</p>
+          <p className="label">{bday ? "De quem" : "Para quem"}</p>
           <div className="flex flex-wrap gap-1.5" role="group" aria-label="Para quem">
             {whoOpts.map(([k, l, c]) => (
               <button
@@ -734,68 +784,99 @@ function EventModal({
               </button>
             ))}
           </div>
+          {bday && <p className="mt-1.5 px-1 text-xs text-muted">Para alguém de fora (avós, amigos), deixa em Família.</p>}
         </div>
 
-        <div className="grid grid-cols-2 gap-2.5">
-          <label>
-            <span className="label">Início</span>
+        <div className={`grid gap-2.5 ${showEnd ? "grid-cols-2" : "grid-cols-1"}`}>
+          <label className="min-w-0">
+            <span className="label">{bday ? "Data de nascimento" : showEnd ? "De" : "Dia"}</span>
             <input
               type="date"
               value={start}
               onChange={(e) => {
                 const v = e.target.value;
                 // mantém a duração ao mudar o início
-                if (start && end && v) setEnd(addDays(v, Math.max(0, diffDays(start, end))));
+                if (showEnd && start && end && v) setEnd(addDays(v, Math.max(0, diffDays(start, end))));
                 setStart(v);
               }}
               className="input"
               required
             />
+            <DateHint iso={start} />
           </label>
-          <label>
-            <span className="label">Fim</span>
-            <input type="date" value={end} min={start} onChange={(e) => setEnd(e.target.value)} className="input" />
-          </label>
+          {showEnd && (
+            <label className="min-w-0">
+              <span className="label">Até</span>
+              <input type="date" value={end} min={start} onChange={(e) => setEnd(e.target.value)} className="input" required />
+              <DateHint iso={end} />
+            </label>
+          )}
         </div>
+        {bday && <p className="-mt-2 px-1 text-xs text-muted">Com o ano em que nasceu, a agenda mostra a idade que faz. Se não souberes, põe o deste ano.</p>}
+        {showEnd && endOk && <p className="-mt-2 px-1 text-xs text-muted">{diffDays(start, end) + 1} dias</p>}
+        {!endOk && <p className="-mt-2 px-1 text-xs font-semibold text-danger">O fim não pode ser antes do início.</p>}
 
-        <label className="flex cursor-pointer items-center justify-between rounded-2xl bg-soft px-4 py-3">
-          <span className="text-sm font-semibold">Dia inteiro</span>
-          <input type="checkbox" checked={allDay} onChange={(e) => setAllDay(e.target.checked)} className="h-5 w-5 accent-[var(--accent)]" />
-        </label>
-        {!allDay && (
+        {(showMultiToggle || showTime) && (
+          <div className="overflow-hidden rounded-2xl bg-soft">
+            {showMultiToggle && (
+              <label className="flex cursor-pointer items-center justify-between px-4 py-3">
+                <span className="text-sm font-semibold">Vários dias</span>
+                <input
+                  type="checkbox"
+                  checked={multi}
+                  onChange={(e) => {
+                    setMulti(e.target.checked);
+                    if (e.target.checked && end <= start) setEnd(addDays(start, 1));
+                  }}
+                  className="h-5 w-5 accent-[var(--accent)]"
+                />
+              </label>
+            )}
+            {showTime && (
+              <label className="flex cursor-pointer items-center justify-between border-t border-line/60 px-4 py-3 first:border-t-0">
+                <span className="text-sm font-semibold">Tem hora marcada</span>
+                <input type="checkbox" checked={!allDay} onChange={(e) => setAllDay(!e.target.checked)} className="h-5 w-5 accent-[var(--accent)]" />
+              </label>
+            )}
+          </div>
+        )}
+        {timed && (
           <div className="grid grid-cols-2 gap-2.5">
             <label>
-              <span className="label">Hora</span>
-              <input type="time" value={startTime} onChange={(e) => setStartTime(e.target.value)} className="input" />
+              <span className="label">Às</span>
+              <input type="time" value={startTime} onChange={(e) => setStartTime(e.target.value)} className="input" required />
             </label>
             <label>
               <span className="label">Até (opcional)</span>
-              <input type="time" value={endTime} onChange={(e) => setEndTime(e.target.value)} className="input" />
+              <input type="time" value={endTime} min={startTime} onChange={(e) => setEndTime(e.target.value)} className="input" />
             </label>
           </div>
         )}
+        {!timeOk && <p className="-mt-2 px-1 text-xs font-semibold text-danger">A hora de fim tem de ser depois da de início.</p>}
 
-        <div>
-          <p className="label">Repetir</p>
-          <div className="seg" role="group" aria-label="Repetir">
-            {REPEATS.map((r) => (
-              <button key={r.key} type="button" aria-pressed={repeat === r.key} onClick={() => setRepeat(r.key)}>
-                {r.label}
-              </button>
-            ))}
+        {showRepeat && (
+          <div>
+            <p className="label">Repetir</p>
+            <div className="seg" role="group" aria-label="Repetir">
+              {REPEATS.map((r) => (
+                <button key={r.key} type="button" aria-pressed={repeat === r.key} onClick={() => setRepeat(r.key)}>
+                  {r.label}
+                </button>
+              ))}
+            </div>
           </div>
-        </div>
+        )}
 
-        <input value={location} onChange={(e) => setLocation(e.target.value)} className="input" placeholder="Onde (opcional)" aria-label="Onde" />
+        {!bday && <input value={location} onChange={(e) => setLocation(e.target.value)} className="input" placeholder="Onde (opcional)" aria-label="Onde" />}
         <textarea
           value={notes}
           onChange={(e) => setNotes(e.target.value)}
           className="input min-h-[4.5rem]"
-          placeholder="Notas: levar o boletim de vacinas, comprar prenda…"
+          placeholder={bday ? "Notas: ideias de prenda…" : "Notas: levar o boletim de vacinas, comprar prenda…"}
           aria-label="Notas"
         />
 
-        <button className="btn w-full" disabled={!title.trim() || !start || busy}>
+        <button className="btn w-full" disabled={!title.trim() || !start || !endOk || !timeOk || busy}>
           {busy ? "Um momento…" : event ? "Guardar" : "Marcar"}
         </button>
       </form>
@@ -821,4 +902,3 @@ function EventModal({
     </Modal>
   );
 }
-
