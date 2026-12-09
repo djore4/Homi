@@ -29,8 +29,10 @@ jobs:
           SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
         run: |
           if [ -z "$SUPABASE_DB_URL" ]; then
-            echo "::error::Falta o segredo SUPABASE_DB_URL (Settings → Secrets and variables → Actions)."
-            exit 1
+            # Sem o segredo, avisa mas não trava a publicação. Enquanto ele faltar,
+            # as migrações novas têm de ser aplicadas à mão no Supabase.
+            echo "::warning title=Migrações NÃO aplicadas::Falta o segredo SUPABASE_DB_URL (Settings → Secrets and variables → Actions). A app foi publicada, mas migrações novas não chegam à base de dados."
+            exit 0
           fi
           bash scripts/migrate.sh
 
