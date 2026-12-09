@@ -147,7 +147,9 @@ function Header({ p, d }: { p: Position; d: PositionDetail | null }) {
         <p className="tnum text-2xl font-bold tracking-tight">{cur(p.price, p.currency)}</p>
         {p.dayPct != null && (
           <p className={`tnum text-sm font-semibold ${tone(p.dayPct)}`}>
-            {pct(p.dayPct, 2)} <span className="font-medium text-muted">hoje</span>
+            {pct(p.dayPct, 2)}
+            {p.valueEur != null && ` (${signed(p.valueEur - p.valueEur / (1 + p.dayPct / 100))})`}{" "}
+            <span className="font-medium text-muted">hoje</span>
           </p>
         )}
       </div>

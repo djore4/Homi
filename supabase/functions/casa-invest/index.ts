@@ -208,9 +208,16 @@ async function ySymbol(p: { ticker: string; isin?: string | null }): Promise<str
 
 async function quote(p: { ticker: string; isin?: string | null }) {
   return cached(`q:${p.ticker}`, 120_000, async () => {
-    const m = (await chart(await ySymbol(p), "5d", "1d")).meta ?? {};
-    const prev = num(m.chartPreviousClose ?? m.previousClose);
+    const res = await chart(await ySymbol(p), "5d", "1d");
+    const m = res.meta ?? {};
     const px = num(m.regularMarketPrice);
+    // Fecho anterior = último fecho diário antes da sessão da cotação atual.
+    // NÃO usar meta.chartPreviousClose: com range=5d é o fecho de antes da janela (há ~5 sessões),
+    // o que transformava a "variação de hoje" numa variação a 5 dias.
+    const off = num(m.gmtoffset) * 1000;
+    const session = m.regularMarketTime ? new Date(num(m.regularMarketTime) * 1000 + off).toISOString().slice(0, 10) : null;
+    const before = dailyCloses(res).filter((x) => !session || x.d < session);
+    const prev = before.length ? before[before.length - 1].c : 0;
     return { dayPct: prev > 0 && px > 0 ? (px / prev - 1) * 100 : null, prevClose: prev || null };
   });
 }
