@@ -46,6 +46,10 @@ Site 100% estático (`output: 'export'`): tudo corre no browser com `supabase-js
 
 Uma vez: *Settings → Pages → Build and deployment → Source: **GitHub Actions***.
 
+**Migrações automáticas.** Antes de publicar a app, o workflow corre `scripts/migrate.sh`, que aplica as migrações de `supabase/migrations/` que ainda não estão na base de dados. Se uma falhar, é desfeita e a app não é publicada. Não usa `supabase db push` porque o projeto Supabase é partilhado com outra app; a Homi guarda o seu registo em `casa_admin.migrations` (ficheiro + sha256). Regras: uma migração aplicada nunca se edita (o deploy falha), cria-se uma nova com data mais recente. Nos PRs, `migrations-check.yml` diz o que vai ser aplicado.
+
+Uma vez: *Settings → Secrets and variables → Actions → New repository secret* `SUPABASE_DB_URL` com a ligação do Supabase (*Connect → Session pooler*, com a palavra-passe da base de dados). Tem de ser o pooler: os runners do GitHub não chegam ao endereço direto (só IPv6).
+
 A chave publicável e o URL do Supabase estão no workflow (são públicos por desenho). Rotas dinâmicas usam query string (`/listas/ver/?id=…`, `/despesas/editar/?id=…`).
 
 ## Estado

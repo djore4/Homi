@@ -15,7 +15,27 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Primeiro a base de dados, depois a app: se uma migração falhar, a versão nova
+  # da app não é publicada (evita código novo a falar com tabelas que ainda não existem).
+  migrate:
+    runs-on: ubuntu-latest
+    concurrency:
+      group: migrations
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+      - name: Aplicar migrações em falta
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+        run: |
+          if [ -z "$SUPABASE_DB_URL" ]; then
+            echo "::error::Falta o segredo SUPABASE_DB_URL (Settings → Secrets and variables → Actions)."
+            exit 1
+          fi
+          bash scripts/migrate.sh
+
   build:
+    needs: migrate
     runs-on: ubuntu-latest
     env:
       # Valores públicos por desenho (a proteção dos dados é a RLS do Supabase).

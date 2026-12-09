@@ -1,0 +1,27 @@
+name: Migrações (verificação)
+
+# Em cada PR que mexa nas migrações: diz quais vão ser aplicadas no merge
+# e falha se alguém editou uma migração que já está aplicada. Não aplica migrações.
+on:
+  pull_request:
+    paths:
+      - supabase/migrations/**
+      - scripts/migrate.sh
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Migrações por aplicar
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+        run: |
+          if [ -z "$SUPABASE_DB_URL" ]; then
+            echo "::warning::Sem o segredo SUPABASE_DB_URL não é possível verificar (PRs de forks não o recebem)."
+            exit 0
+          fi
+          bash scripts/migrate.sh --dry-run
