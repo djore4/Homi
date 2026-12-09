@@ -4,12 +4,14 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Icon, Logo, type IconName } from "./Icons";
 
-const ITEMS: { href: string; label: string; icon: IconName }[] = [
-  { href: "/", label: "Despesas", icon: "receipt" },
-  { href: "/agenda/", label: "Agenda", icon: "calendar" },
-  { href: "/contratos/", label: "Contratos", icon: "contract" },
-  { href: "/listas/", label: "Listas e notas", icon: "list" },
-  { href: "/investimentos/", label: "Investimentos", icon: "trend" },
+// `short`: nome na barra do telemóvel (6 separadores não cabem com os nomes completos)
+const ITEMS: { href: string; label: string; short: string; icon: IconName }[] = [
+  { href: "/", label: "Despesas", short: "Despesas", icon: "receipt" },
+  { href: "/agenda/", label: "Agenda", short: "Agenda", icon: "calendar" },
+  { href: "/bebe/", label: "Bebé", short: "Bebé", icon: "baby" },
+  { href: "/contratos/", label: "Contratos", short: "Contratos", icon: "contract" },
+  { href: "/listas/", label: "Listas e notas", short: "Listas", icon: "list" },
+  { href: "/investimentos/", label: "Investimentos", short: "Investir", icon: "trend" },
 ];
 
 export function Nav() {
@@ -50,12 +52,12 @@ export function Nav() {
         <Link href="/despesas/nova/" className="btn mt-6">
           <Icon name="plus" className="h-4 w-4" strokeWidth={2.6} /> Nova despesa
         </Link>
-        <p className="mt-auto px-2 text-xs text-muted">Despesas, agenda, contratos, listas e notas partilhadas</p>
+        <p className="mt-auto px-2 text-xs text-muted">Despesas, agenda, bebé, contratos, listas e notas partilhadas</p>
       </nav>
 
       {/* telemóvel: barra em baixo */}
       <nav className="fixed inset-x-0 bottom-0 z-30 border-t border-line/70 bg-card/80 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl md:hidden">
-        <div className="mx-auto grid max-w-lg grid-cols-5">
+        <div className="mx-auto grid max-w-lg grid-cols-6">
           {items.map((i) => {
             const on = active(i.href);
             return (
@@ -66,10 +68,10 @@ export function Nav() {
                   on ? "text-accent" : "text-muted"
                 }`}
               >
-                <span className={`grid h-8 w-12 place-items-center rounded-full transition ${on ? "bg-accent-soft" : ""}`}>
+                <span className={`grid h-8 w-11 place-items-center rounded-full transition ${on ? "bg-accent-soft" : ""}`}>
                   <Icon name={i.icon} className="h-[1.3rem] w-[1.3rem]" strokeWidth={on ? 2.2 : 1.8} />
                 </span>
-                <span className="max-w-full truncate px-1">{i.label}</span>
+                <span className="max-w-full truncate px-0.5">{i.short}</span>
               </Link>
             );
           })}

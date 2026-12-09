@@ -189,6 +189,14 @@ const PATHS = {
       <path d="M13 20v-6h6M8.5 8.5h7M8.5 12h4" />
     </>
   ),
+  baby: (
+    <>
+      <circle cx="12" cy="12" r="8.5" />
+      <path d="M12 3.5c-1.6 0-2.5 1.2-2.5 2.4 0 .9.6 1.6 1.5 1.6" />
+      <path d="M9.2 11.5h.01M14.8 11.5h.01" strokeWidth="2.6" />
+      <path d="M9.8 15c1.3 1.1 3.1 1.1 4.4 0" />
+    </>
+  ),
 } as const;
 
 export type IconName = keyof typeof PATHS;
