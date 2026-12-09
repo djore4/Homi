@@ -610,7 +610,8 @@ function T212Section({ data, error, onData }: { data: T212 | null; error: string
 }
 
 function PositionRow({ p, color, mode }: { p: Position; color: string; mode: Sort }) {
-  const vsEntry = p.avgPrice > 0 ? (p.price / p.avgPrice - 1) * 100 : null;
+  // Uma só lógica por linha, sempre na mesma base (€, com câmbio), igual ao resumo do topo:
+  //  1.ª linha = hoje (cotação · % do dia · € do dia); 2.ª linha = acumulado (valor · € ganho · % sobre o custo).
   const retPct = p.costEur ? (p.ppl / p.costEur) * 100 : null;
   const dayEur = p.valueEur != null && p.dayPct != null ? p.valueEur - p.valueEur / (1 + p.dayPct / 100) : null;
   return (
@@ -629,11 +630,23 @@ function PositionRow({ p, color, mode }: { p: Position; color: string; mode: Sor
           <p className="truncate font-semibold">{p.name}</p>
           <p className="tnum truncate text-xs text-muted">
             {cur(p.price, p.currency)}
-            {vsEntry != null && <span className={`font-semibold ${tone(vsEntry)}`}> {pct(vsEntry)} vs entrada</span>}
+            {mode !== "day" && p.dayPct != null && (
+              <span className={`font-semibold ${tone(p.dayPct)}`}>
+                {" "}· {pct(p.dayPct, 2)}
+                {dayEur != null && ` (${signed(dayEur)})`}
+              </span>
+            )}
+            {mode !== "day" && p.dayPct != null && " hoje"}
           </p>
           <p className="tnum truncate text-xs text-muted">
             {p.valueEur != null ? money(p.valueEur) : curAmt(p.valueNative, p.currency)}
-            {mode !== "ret" && <span className={`font-semibold ${tone(p.ppl)}`}> · {signed(p.ppl)}</span>}
+            {mode !== "ret" && (
+              <span className={`font-semibold ${tone(p.ppl)}`}>
+                {" "}· {signed(p.ppl)}
+                {retPct != null && ` (${pct(retPct)})`}
+              </span>
+            )}
+            {mode !== "ret" && " desde a entrada"}
           </p>
         </div>
         <div className="shrink-0 text-right">
