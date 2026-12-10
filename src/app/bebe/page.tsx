@@ -1,7 +1,7 @@
 "use client";
 
-import { Suspense, useEffect, useMemo, useState } from "react";
-import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import {
   ageLabel,
   ago,
@@ -107,13 +107,19 @@ function BabyPage({ kid, kids, onPick, onKidsChange }: { kid: Kid; kids: Kid[]; 
   const [showAll, setShowAll] = useState(false);
   // resumo do dia/semana/mês: abre pelo botão ou pelo aviso do sino (?resumo=semana&p=AAAA-MM-DD)
   const params = useSearchParams();
-  const router = useRouter();
-  const pathname = usePathname();
+  // abrir/fechar é estado local: o router.replace do Next levava a página para o topo
   const resumo = params.get("resumo");
-  const summary: { kind: PeriodKind; key: string | null } | null =
-    resumo === "dia" || resumo === "semana" || resumo === "mes" ? { kind: resumo, key: params.get("p") } : null;
-  const openSummary = (kind: PeriodKind, key?: string) => router.replace(`${pathname}?resumo=${kind}${key ? `&p=${key}` : ""}`, { scroll: false });
-  const closeSummary = () => router.replace(pathname, { scroll: false });
+  const resumoP = params.get("p");
+  const [summary, setSummary] = useState<{ kind: PeriodKind; key: string | null } | null>(null);
+  useEffect(() => {
+    if (resumo === "dia" || resumo === "semana" || resumo === "mes") setSummary({ kind: resumo, key: resumoP });
+  }, [resumo, resumoP]);
+  const openSummary = (kind: PeriodKind) => setSummary({ kind, key: null });
+  const closeSummary = useCallback(() => {
+    setSummary(null);
+    // tira o ?resumo= que veio do sino, sem navegação (o mesmo aviso volta a abrir se for tocado)
+    if (new URLSearchParams(window.location.search).has("resumo")) window.history.replaceState(window.history.state, "", window.location.pathname);
+  }, []);
 
   useEffect(() => {
     const s = supabaseBrowser();

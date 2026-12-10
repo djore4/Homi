@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Icon } from "./Icons";
 
@@ -10,25 +10,40 @@ export function Modal({
   onClose,
   title,
   children,
+  footer,
 }: {
   open: boolean;
   onClose: () => void;
   title?: string;
   children: React.ReactNode;
+  /** fixo no fundo da folha, sempre visível; com ele a folha tem altura fixa e só o meio faz scroll */
+  footer?: React.ReactNode;
 }) {
   const [mounted, setMounted] = useState(false);
   useEffect(() => setMounted(true), []);
+  // o onClose muda a cada render de quem chama: guardado num ref para os efeitos só correrem ao abrir/fechar
+  const close = useRef(onClose);
+  useEffect(() => {
+    close.current = onClose;
+  });
   useEffect(() => {
     if (!open) return;
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && close.current();
     window.addEventListener("keydown", onKey);
-    const prev = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
+    return () => window.removeEventListener("keydown", onKey);
+  }, [open]);
+  // trava o scroll da página por trás (também no iPhone, onde overflow:hidden não chega) e devolve-a ao mesmo sítio
+  useEffect(() => {
+    if (!open) return;
+    const b = document.body.style;
+    const prev = { overflow: b.overflow, position: b.position, top: b.top, left: b.left, right: b.right };
+    const y = window.scrollY;
+    Object.assign(b, { overflow: "hidden", position: "fixed", top: `-${y}px`, left: "0", right: "0" });
     return () => {
-      window.removeEventListener("keydown", onKey);
-      document.body.style.overflow = prev;
+      Object.assign(b, prev);
+      window.scrollTo(0, y);
     };
-  }, [open, onClose]);
+  }, [open]);
 
   if (!open || !mounted) return null;
   return createPortal(
@@ -38,7 +53,7 @@ export function Modal({
         role="dialog"
         aria-modal="true"
         aria-label={title}
-        className="relative w-full sm:max-w-md bg-card border border-line rounded-t-[1.75rem] sm:rounded-[1.75rem] p-6 pb-[calc(1.5rem+env(safe-area-inset-bottom))] sm:pb-6 shadow-[var(--shadow-lg)] anim-sheet max-h-[90dvh] overflow-y-auto"
+        className={`relative w-full sm:max-w-md bg-card border border-line rounded-t-[1.75rem] sm:rounded-[1.75rem] p-6 pb-[calc(1.5rem+env(safe-area-inset-bottom))] sm:pb-6 shadow-[var(--shadow-lg)] anim-sheet ${footer ? "flex h-[90dvh] flex-col sm:h-[min(90dvh,48rem)]" : "max-h-[90dvh] overflow-y-auto"}`}
       >
         <div className="sm:hidden mx-auto -mt-2 mb-4 h-1.5 w-10 rounded-full bg-line" />
         {title && (
@@ -49,7 +64,16 @@ export function Modal({
             </button>
           </div>
         )}
-        {children}
+        {footer ? (
+          <>
+            <div data-modal-body className="-mx-6 min-h-0 flex-1 overflow-y-auto overscroll-contain px-6">
+              {children}
+            </div>
+            <div className="-mx-6 border-t border-line px-6 pt-4">{footer}</div>
+          </>
+        ) : (
+          children
+        )}
       </div>
     </div>,
     document.body,
