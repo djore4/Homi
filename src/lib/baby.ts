@@ -2,7 +2,7 @@ import { supabaseBrowser } from "./supabase/client";
 import type { KidSlot, UserId } from "./types";
 
 /** Registo do bebé (tabela casa_baby_log). Cada tipo guarda os seus campos em `data`. */
-export type BabyKind = "feed" | "bottle" | "pump" | "diaper" | "sleep" | "growth" | "temp" | "med" | "bath" | "note";
+export type BabyKind = "feed" | "bottle" | "pump" | "diaper" | "sleep" | "growth" | "temp" | "med" | "bath" | "colic" | "note";
 export type Side = "L" | "R";
 
 export interface FeedData {
@@ -25,6 +25,18 @@ export interface DiaperData { pee?: boolean; poo?: boolean; color?: string | nul
 export interface GrowthData { weight_g?: number | null; length_cm?: number | null; head_cm?: number | null }
 export interface TempData { c?: number }
 export interface MedData { name?: string; dose?: string }
+export interface BathData {
+  type?: "imersao" | "esponja" | null;
+  /** lavou a cabeça */
+  hair?: boolean;
+  /** temperatura da água, °C */
+  water_c?: number | null;
+}
+export interface ColicData {
+  intensity?: "leve" | "moderada" | "forte" | null;
+  /** o que ajudou a acalmar (chaves de COLIC_HELPS) */
+  helped?: string[];
+}
 
 export interface BabyLog {
   id: string;
@@ -89,6 +101,38 @@ export const baby = {
     );
     return (rows as unknown[]).map(toLog);
   },
+  /** registos entre duas datas (para os resumos da semana e do mês) */
+  async range(kid: KidSlot, fromIso: string, toIso: string): Promise<BabyLog[]> {
+    const s = supabaseBrowser();
+    const rows = check(
+      await s
+        .from("casa_baby_log")
+        .select("*")
+        .eq("kid", kid)
+        .gte("at", fromIso)
+        .lt("at", toIso)
+        .order("at", { ascending: true })
+        .limit(5000),
+      "Registos",
+    );
+    return (rows as unknown[]).map(toLog);
+  },
+  /** última medição antes de uma data (para calcular o ganho de peso no período) */
+  async growthBefore(kid: KidSlot, beforeIso: string): Promise<BabyLog | null> {
+    const s = supabaseBrowser();
+    const rows = check(
+      await s.from("casa_baby_log").select("*").eq("kid", kid).eq("kind", "growth").lt("at", beforeIso).order("at", { ascending: false }).limit(1),
+      "Medidas",
+    );
+    return (rows as unknown[]).map(toLog)[0] ?? null;
+  },
+  /** há registos neste intervalo? (para o aviso do resumo no sino) */
+  async hasLogs(kid: KidSlot, fromIso: string, toIso: string): Promise<boolean> {
+    const s = supabaseBrowser();
+    const r = await s.from("casa_baby_log").select("id", { count: "exact", head: true }).eq("kid", kid).gte("at", fromIso).lt("at", toIso);
+    if (r.error) throw new Error(r.error.message);
+    return (r.count ?? 0) > 0;
+  },
   /** medidas de sempre (para o gráfico do peso) */
   async growth(kid: KidSlot): Promise<BabyLog[]> {
     const s = supabaseBrowser();
@@ -125,7 +169,7 @@ export const baby = {
 
 /* ───────────────────────── cálculos ───────────────────────── */
 
-export const running = (l: BabyLog) => (l.kind === "feed" || l.kind === "sleep") && !l.endAt;
+export const running = (l: BabyLog) => (l.kind === "feed" || l.kind === "sleep" || l.kind === "colic") && !l.endAt;
 
 /** segundos em cada mama, incluindo o troço em curso */
 export function feedSecs(l: BabyLog, now = Date.now()): { L: number; R: number } {
@@ -251,6 +295,26 @@ export const BREAST_SIGNS = [
   { k: "febre", label: "Febre / mal-estar" },
 ];
 
+export const COLIC_HELPS = [
+  { k: "colo", label: "Colo / embalar" },
+  { k: "massagem", label: "Massagem na barriga" },
+  { k: "bicicleta", label: "Pernas em bicicleta" },
+  { k: "tigre", label: "Posição tigre" },
+  { k: "arroto", label: "Arrotar" },
+  { k: "mama", label: "Mama" },
+  { k: "chupeta", label: "Chupeta" },
+  { k: "ruido", label: "Ruído branco" },
+  { k: "banho", label: "Banho morno" },
+  { k: "passeio", label: "Passeio / carrinho" },
+  { k: "gotas", label: "Gotas" },
+  { k: "nada", label: "Nada ajudou" },
+];
+export const COLIC_INTENSITY = [
+  { k: "leve", label: "Leve" },
+  { k: "moderada", label: "Moderada" },
+  { k: "forte", label: "Forte" },
+] as const;
+
 export const KIND_META: Record<BabyKind, { emoji: string; label: string }> = {
   feed: { emoji: "🤱", label: "Mamada" },
   bottle: { emoji: "🍼", label: "Biberão" },
@@ -261,6 +325,7 @@ export const KIND_META: Record<BabyKind, { emoji: string; label: string }> = {
   temp: { emoji: "🌡️", label: "Temperatura" },
   med: { emoji: "💊", label: "Medicamento" },
   bath: { emoji: "🛁", label: "Banho" },
+  colic: { emoji: "😣", label: "Cólica" },
   note: { emoji: "📝", label: "Nota" },
 };
 
@@ -305,6 +370,24 @@ export function describe(l: BabyLog, now = Date.now()): string {
       return `${String(d.c ?? "?").replace(".", ",")} °C${d.c >= 38 ? " · febre" : d.c < 36 ? " · baixa" : ""}`;
     case "med":
       return [d.name, d.dose].filter(Boolean).join(" · ");
+    case "bath":
+      return [
+        d.type === "esponja" ? "Esponja" : d.type === "imersao" ? "Imersão" : null,
+        d.hair ? "lavou a cabeça" : null,
+        d.water_c ? `água a ${String(d.water_c).replace(".", ",")} °C` : null,
+      ]
+        .filter(Boolean)
+        .join(" · ");
+    case "colic": {
+      const helped = ((d.helped as string[]) ?? []).map((h) => COLIC_HELPS.find((x) => x.k === h)?.label.split(" /")[0] ?? h);
+      return [
+        l.endAt ? `${fmtDur(durationS(l, now))} · ${hhmm(l.at)}–${hhmm(l.endAt)}` : `a chorar desde as ${hhmm(l.at)}`,
+        d.intensity ?? null,
+        helped.length ? `ajudou: ${helped.join(", ").toLowerCase()}` : null,
+      ]
+        .filter(Boolean)
+        .join(" · ");
+    }
     default:
       return "";
   }
