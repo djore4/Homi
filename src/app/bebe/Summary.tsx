@@ -56,7 +56,7 @@ export function SummaryModal({
       .then(([logs, before, beforePrev]) => {
         const now = Date.now();
         const inP = logs.filter((l) => Date.parse(l.at) >= p.from.getTime());
-        const r: Loaded = { id, p, cur: summarize(logs, p, before, now), prev: summarize(logs, prev, beforePrev, now), empty: !inP.length, inP };
+        const r: Loaded = { id, p, cur: summarize(logs, p, before, now, kid.birthDate), prev: summarize(logs, prev, beforePrev, now, kid.birthDate), empty: !inP.length, inP };
         // o período em curso muda com o tempo: só os fechados ficam em cache
         if (p.key !== periodOf(kind).key) cache.current.set(id, r);
         if (live) setLoaded(r);
@@ -72,7 +72,7 @@ export function SummaryModal({
   // ao mudar de período, volta ao topo da folha
   const top = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    top.current?.closest("[role=dialog]")?.scrollTo({ top: 0 });
+    top.current?.closest("[data-modal-body]")?.scrollTo({ top: 0 });
   }, [id]);
 
   // idade no fim do período (ou hoje)
@@ -99,9 +99,18 @@ export function SummaryModal({
   }
 
   return (
-    <Modal open onClose={onClose} title={`📊 ${kid.name} · resumo`}>
-      {/* altura mínima fixa: a folha não salta quando o conteúdo de um período é mais curto */}
-      <div ref={top} className="min-h-[min(72dvh,46rem)] space-y-4">
+    <Modal
+      open
+      onClose={onClose}
+      title={`📊 ${kid.name} · resumo`}
+      // a folha tem altura fixa e o botão fica sempre à vista, em qualquer período
+      footer={
+        <button type="button" className="btn w-full" disabled={!q.data || q.stale || q.data.empty} onClick={share}>
+          Partilhar / copiar resumo
+        </button>
+      }
+    >
+      <div ref={top} className="space-y-4 pb-2">
         <div className="seg w-full text-sm">
           {(
             [
@@ -142,10 +151,6 @@ export function SummaryModal({
             )}
           </div>
         )}
-
-        <button type="button" className="btn w-full" disabled={!q.data || q.stale || q.data.empty} onClick={share}>
-          Partilhar / copiar resumo
-        </button>
       </div>
     </Modal>
   );

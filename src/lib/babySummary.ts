@@ -101,8 +101,10 @@ export interface Summary {
 /** parte de [a, b) que cai dentro de [from, to), em segundos */
 const overlapS = (a: number, b: number, from: number, to: number) => Math.max(0, Math.min(b, to) - Math.max(a, from)) / 1000;
 
-export function summarize(logs: BabyLog[], p: Period, before: BabyLog | null, now = Date.now()): Summary {
-  const from = p.from.getTime();
+export function summarize(logs: BabyLog[], p: Period, before: BabyLog | null, now = Date.now(), birth?: string | null): Summary {
+  // as médias contam só os dias desde o nascimento (num mês em que nasceu, não divide pelo mês todo)
+  const born = birth ? new Date(birth + "T00:00:00").getTime() : -Infinity;
+  const from = Math.max(p.from.getTime(), Math.min(born, p.to.getTime() - DAY));
   const to = Math.min(p.to.getTime(), now);
   const days = Math.max(1, Math.ceil((to - from) / DAY));
   const inP = logs.filter((l) => {
