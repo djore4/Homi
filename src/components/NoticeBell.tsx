@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { db } from "@/lib/db";
-import { activityNotices, ago, babySummaryNotices, buildNotices, eventNotices, type Notice } from "@/lib/notices";
+import { activityNotices, ago, babySummaryNotices, buildNotices, eventNotices, mealNotices, type Notice } from "@/lib/notices";
 import { MASK, moneyHidden, useMoneyHidden } from "@/lib/privacy";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import { useAsync } from "@/lib/useAsync";
@@ -32,16 +32,17 @@ export function NoticeBell() {
   const ref = useRef<HTMLDivElement>(null);
   // volta a calcular ao mudar de página (ex.: depois de editar um contrato)
   const { data, reload } = useAsync(async () => {
-    const [contracts, expenses, dismissed, activity, events, babySummaries] = await Promise.all([
+    const [contracts, expenses, dismissed, activity, events, babySummaries, mealN] = await Promise.all([
       db.contracts(),
       db.expenses(),
       db.dismissedNotices(),
       db.activity(slot).catch((e) => (console.error(e), [])),
       db.events().catch(() => []),
       babySummaryNotices().catch(() => []),
+      mealNotices().catch(() => []),
     ]);
     return {
-      notices: [...eventNotices(events, slot), ...buildNotices(contracts, expenses), ...babySummaries, ...activityNotices(activity)],
+      notices: [...eventNotices(events, slot), ...buildNotices(contracts, expenses), ...mealN, ...babySummaries, ...activityNotices(activity)],
       dismissed,
     };
   }, [path, slot]);

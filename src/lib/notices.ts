@@ -5,6 +5,7 @@ import { addDays, occurrences, todayIso, whenLabel } from "./agenda";
 import type { Activity, Contract, Expense, FamilyEvent, UserId } from "./types";
 import { baby, isBaby, type Kid } from "./baby";
 import { lastClosed } from "./babySummary";
+import { meals as mealsDb, SLOT_LABEL, weekStart } from "./meals";
 
 export interface Notice {
   /** chave estável: o mesmo aviso não volta depois de dispensado, mas um novo patamar (7 dias, atraso) volta */
@@ -177,5 +178,59 @@ export async function babySummaryNotices(today = new Date()): Promise<Notice[]> 
       body: "O mês num só ecrã, pronto a partilhar (por exemplo, para a consulta).",
       href: `/bebe/?resumo=mes&p=${m.key}`,
     });
+  return out;
+}
+
+/**
+ * Refeições no sino:
+ * - na véspera de um prato que precisa de preparação (descongelar, demolhar, marinar);
+ * - a partir das 16h, se ainda não há jantar decidido para hoje;
+ * - de sexta a domingo, se a semana seguinte tem menos de 3 jantares planeados.
+ * Os dois últimos só para quem usa o plano (alguma refeição nos últimos 14 dias), para não fazer barulho.
+ */
+export async function mealNotices(now = new Date()): Promise<Notice[]> {
+  const today = todayIso();
+  const tomorrow = addDays(today, 1);
+  const nextWeek = addDays(weekStart(today), 7);
+  const [plan, dishes] = await Promise.all([mealsDb.range(addDays(today, -14), addDays(nextWeek, 6)), mealsDb.dishes()]);
+  const byId = new Map(dishes.map((d) => [d.id, d]));
+  const out: Notice[] = [];
+  for (const m of plan.filter((x) => x.day === tomorrow && x.status === "casa" && x.dishId)) {
+    const d = byId.get(m.dishId!);
+    if (!d?.prepAhead) continue;
+    out.push({
+      key: `ml:prep:${m.day}:${m.slot}:${d.id}`,
+      tone: "warn",
+      emoji: "🧊",
+      title: `Amanhã ao ${SLOT_LABEL[m.slot].toLowerCase()}: ${d.name}`,
+      body: "Precisa de preparação na véspera: tirar do congelador, demolhar ou marinar hoje.",
+      href: "/refeicoes/",
+    });
+  }
+  const used = plan.some((x) => x.day >= addDays(today, -14) && x.day <= today);
+  if (!used) return out;
+  if (now.getHours() >= 16 && !plan.some((x) => x.day === today && x.slot === "jantar")) {
+    out.push({
+      key: `ml:hoje:${today}`,
+      tone: "info",
+      emoji: "🍽️",
+      title: "Ainda não há jantar decidido para hoje",
+      body: "Há sugestões a contar com o que comeram nos últimos dias.",
+      href: "/refeicoes/",
+    });
+  }
+  const dow = now.getDay(); // 5 sexta, 6 sábado, 0 domingo
+  if ([5, 6, 0].includes(dow)) {
+    const dinners = plan.filter((x) => x.day >= nextWeek && x.day <= addDays(nextWeek, 6) && x.slot === "jantar").length;
+    if (dinners < 3)
+      out.push({
+        key: `ml:semana:${nextWeek}`,
+        tone: "info",
+        emoji: "🗓️",
+        title: "A próxima semana ainda não tem refeições",
+        body: "O ✨ Planear por mim propõe a semana inteira; depois a lista de compras sai dos pratos escolhidos.",
+        href: `/refeicoes/?semana=${nextWeek}`,
+      });
+  }
   return out;
 }
