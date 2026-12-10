@@ -3,6 +3,8 @@ import { contractStatus, inDays, longDate, priceInfo } from "./contracts";
 import { currentMonth, money, monthKey, monthLabel } from "./format";
 import { addDays, occurrences, todayIso, whenLabel } from "./agenda";
 import type { Activity, Contract, Expense, FamilyEvent, UserId } from "./types";
+import { baby, type Kid } from "./baby";
+import { lastClosed } from "./babySummary";
 
 export interface Notice {
   /** chave estável: o mesmo aviso não volta depois de dispensado, mas um novo patamar (7 dias, atraso) volta */
@@ -138,4 +140,42 @@ export function eventNotices(events: FamilyEvent[], me: UserId, today = todayIso
       body: [whenLabel(o), o.location].filter(Boolean).join(" · "),
       href: `/agenda/?dia=${o.start}`,
     }));
+}
+
+/**
+ * Resumos automáticos do bebé: à segunda-feira aparece no sino o resumo da semana que acabou
+ * e nos primeiros 10 dias do mês o do mês anterior (só se houver registos nesse período).
+ * Abre o resumo no separador Bebé; quem já viu não volta a ver (casa_notice_dismissed).
+ */
+export async function babySummaryNotices(today = new Date()): Promise<Notice[]> {
+  const kids = await baby.kids();
+  // o bebé: o que nasceu mais recentemente, se tiver menos de 3 anos
+  const kid: Kid | undefined = kids.filter((k) => k.birthDate).sort((a, b) => b.birthDate!.localeCompare(a.birthDate!))[0];
+  if (!kid || today.getTime() - Date.parse(kid.birthDate! + "T00:00:00") > 3 * 365 * 864e5) return [];
+  const out: Notice[] = [];
+  const w = lastClosed("semana", today);
+  const m = lastClosed("mes", today);
+  const [hasW, hasM] = await Promise.all([
+    baby.hasLogs(kid.slot, w.from.toISOString(), w.to.toISOString()),
+    today.getDate() <= 10 ? baby.hasLogs(kid.slot, m.from.toISOString(), m.to.toISOString()) : Promise.resolve(false),
+  ]);
+  if (hasW)
+    out.push({
+      key: `bb:sem:${kid.slot}:${w.key}`,
+      tone: "info",
+      emoji: "📊",
+      title: `${kid.name}: resumo da semana`,
+      body: `Mamadas, fraldas, sono, cólicas e banhos de ${w.label}, com a comparação com a semana anterior.`,
+      href: `/bebe/?resumo=semana&p=${w.key}`,
+    });
+  if (hasM)
+    out.push({
+      key: `bb:mes:${kid.slot}:${m.key}`,
+      tone: "info",
+      emoji: "🗓️",
+      title: `${kid.name}: resumo de ${m.from.toLocaleDateString("pt-PT", { month: "long" })}`,
+      body: "O mês num só ecrã, pronto a partilhar (por exemplo, para a consulta).",
+      href: `/bebe/?resumo=mes&p=${m.key}`,
+    });
+  return out;
 }

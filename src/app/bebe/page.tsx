@@ -1,11 +1,14 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { Suspense, useEffect, useMemo, useState } from "react";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import {
   ageLabel,
   ago,
   baby,
   BREAST_SIGNS,
+  COLIC_HELPS,
+  COLIC_INTENSITY,
   dayKey,
   daysOld,
   describe,
@@ -36,6 +39,8 @@ import { Modal } from "@/components/Modal";
 import { ConfirmButton } from "@/components/DeleteButton";
 import { ErrorCard, Skeleton } from "@/components/Skeleton";
 import { useToast } from "@/components/Toast";
+import { SummaryModal } from "./Summary";
+import type { PeriodKind } from "@/lib/babySummary";
 
 const DAYS = 7;
 const H = 3600_000;
@@ -61,6 +66,14 @@ function defaultKid(kids: Kid[]): Kid | undefined {
 }
 
 export default function Bebe() {
+  return (
+    <Suspense>
+      <BebeInner />
+    </Suspense>
+  );
+}
+
+function BebeInner() {
   const kidsQ = useAsync(() => baby.kids(), []);
   const [slot, setSlot] = useState<KidSlot | null>(null);
   if (kidsQ.error) return <ErrorCard message={kidsQ.error} />;
@@ -91,6 +104,15 @@ function BabyPage({ kid, kids, onPick, onKidsChange }: { kid: Kid; kids: Kid[]; 
   const [more, setMore] = useState(false);
   const [birthOpen, setBirthOpen] = useState(false);
   const [showAll, setShowAll] = useState(false);
+  // resumo da semana/mês: abre pelo botão ou pelo aviso do sino (?resumo=semana&p=AAAA-MM-DD)
+  const params = useSearchParams();
+  const router = useRouter();
+  const pathname = usePathname();
+  const resumo = params.get("resumo");
+  const summary: { kind: PeriodKind; key: string | null } | null =
+    resumo === "semana" || resumo === "mes" ? { kind: resumo, key: params.get("p") } : null;
+  const openSummary = (kind: PeriodKind, key?: string) => router.replace(`${pathname}?resumo=${kind}${key ? `&p=${key}` : ""}`, { scroll: false });
+  const closeSummary = () => router.replace(pathname, { scroll: false });
 
   useEffect(() => {
     const s = supabaseBrowser();
@@ -110,7 +132,8 @@ function BabyPage({ kid, kids, onPick, onKidsChange }: { kid: Kid; kids: Kid[]; 
   const logs = useMemo(() => data ?? [], [data]);
   const liveFeed = logs.find((l) => l.kind === "feed" && running(l));
   const liveSleep = logs.find((l) => l.kind === "sleep" && running(l));
-  const now = useNow(!!(liveFeed || liveSleep));
+  const liveColic = logs.find((l) => l.kind === "colic" && running(l));
+  const now = useNow(!!(liveFeed || liveSleep || liveColic));
 
   async function run(fn: () => Promise<unknown>, ok?: string) {
     try {
@@ -139,6 +162,14 @@ function BabyPage({ kid, kids, onPick, onKidsChange }: { kid: Kid; kids: Kid[]; 
     setForm({ kind: "feed", log: { ...l, data: d, endAt }, justEnded: true }); // dor, pega, sinais
   };
 
+  /* ── cólica a decorrer ── */
+  const startColic = () => run(() => baby.add({ kid: kid.slot, kind: "colic", at: new Date().toISOString(), endAt: null, data: {}, note: null }));
+  const stopColic = async (l: BabyLog) => {
+    const endAt = new Date().toISOString();
+    await run(() => baby.update(l.id, { endAt }));
+    setForm({ kind: "colic", log: { ...l, endAt }, justEnded: true }); // intensidade, o que ajudou
+  };
+
   /* ── resumo ── */
   const done = logs.filter((l) => !running(l));
   const lastFeed = logs.find((l) => l.kind === "feed" || l.kind === "bottle");
@@ -148,6 +179,7 @@ function BabyPage({ kid, kids, onPick, onKidsChange }: { kid: Kid; kids: Kid[]; 
   const nextSide: Side | null = lastBreast ? (lastSide(lastBreast) === "L" ? "R" : "L") : null;
   const lastVitD = logs.find((l) => l.kind === "med" && /vit/i.test(l.data?.name ?? ""));
   const vitDToday = lastVitD && dayKey(lastVitD.at) === dayKey(new Date(now).toISOString());
+  const lastBath = logs.find((l) => l.kind === "bath");
 
   const day = (from: number, to: number) => {
     const inR = (l: BabyLog) => {
@@ -167,6 +199,7 @@ function BabyPage({ kid, kids, onPick, onKidsChange }: { kid: Kid; kids: Kid[]; 
         const b = Math.min(to, l.endAt ? Date.parse(l.endAt) : now);
         return s + Math.max(0, b - a) / 1000;
       }, 0);
+    const colics = r.filter((l) => l.kind === "colic");
     return {
       feeds: feeds.length + bottles.length,
       breast: feeds.length,
@@ -175,6 +208,8 @@ function BabyPage({ kid, kids, onPick, onKidsChange }: { kid: Kid; kids: Kid[]; 
       wet: diapers.filter((l) => l.data?.pee).length,
       dirty: diapers.filter((l) => l.data?.poo).length,
       sleep,
+      colicN: colics.length,
+      colicS: colics.reduce((s, l) => s + durationS(l, now), 0),
       painAvg: pains.length ? pains.reduce((a, b) => a + b, 0) / pains.length : null,
       painMax: pains.length ? Math.max(...pains) : null,
       signs: [...new Set(feeds.flatMap((l) => (l.data?.breast as string[]) ?? []))],
@@ -190,6 +225,7 @@ function BabyPage({ kid, kids, onPick, onKidsChange }: { kid: Kid; kids: Kid[]; 
     return { d, ...day(from, Math.min(to, now + 1)) };
   });
   const age = daysOld(kid.birthDate, new Date(now));
+  const today = week[week.length - 1];
 
   /* ── cronologia ── */
   const inFilter = (l: BabyLog) =>
@@ -218,15 +254,20 @@ function BabyPage({ kid, kids, onPick, onKidsChange }: { kid: Kid; kids: Kid[]; 
             {kid.birthDate ? `${ageLabel(kid.birthDate, new Date(now))} · nasceu a ${new Date(kid.birthDate + "T12:00:00").toLocaleDateString("pt-PT", { day: "numeric", month: "long" })}` : "Definir a data de nascimento ›"}
           </button>
         </div>
-        {kids.length > 1 && (
-          <div className="seg text-xs">
-            {kids.map((k) => (
-              <button key={k.slot} type="button" aria-pressed={k.slot === kid.slot} onClick={() => onPick(k.slot)} className="!px-3 !py-1.5 !text-xs">
-                {k.name}
-              </button>
-            ))}
-          </div>
-        )}
+        <div className="flex flex-wrap items-center gap-2">
+          {kids.length > 1 && (
+            <div className="seg text-xs">
+              {kids.map((k) => (
+                <button key={k.slot} type="button" aria-pressed={k.slot === kid.slot} onClick={() => onPick(k.slot)} className="!px-3 !py-1.5 !text-xs">
+                  {k.name}
+                </button>
+              ))}
+            </div>
+          )}
+          <button type="button" className="btn btn-ghost !px-3 !py-1.5 text-sm" onClick={() => openSummary("semana")}>
+            📊 Resumo
+          </button>
+        </div>
       </div>
 
       {error ? (
@@ -247,6 +288,24 @@ function BabyPage({ kid, kids, onPick, onKidsChange }: { kid: Kid; kids: Kid[]; 
               <button type="button" className="btn" onClick={() => run(() => baby.update(liveSleep.id, { endAt: new Date().toISOString() }), "Acordou ☀️")}>
                 Acordou
               </button>
+            </div>
+          )}
+
+          {liveColic && (
+            <div className="card flex items-center gap-4 p-5" style={{ borderColor: "color-mix(in srgb, var(--danger) 35%, var(--line))" }}>
+              <span className="text-3xl">😣</span>
+              <div className="min-w-0 flex-1">
+                <p className="font-semibold">Cólica desde as {hhmm(liveColic.at)}</p>
+                <p className="tnum text-2xl font-bold tracking-tight">{fmtClock((now - Date.parse(liveColic.at)) / 1000)}</p>
+              </div>
+              <div className="flex flex-col items-end gap-1.5">
+                <button type="button" className="btn" onClick={() => stopColic(liveColic)}>
+                  Acalmou
+                </button>
+                <ConfirmButton action={async () => run(() => baby.remove(liveColic.id), "Cólica descartada")} message="O registo em curso é apagado." className="text-xs text-muted hover:text-ink" title="Descartar?" confirmLabel="Descartar">
+                  descartar
+                </ConfirmButton>
+              </div>
             </div>
           )}
 
@@ -271,7 +330,7 @@ function BabyPage({ kid, kids, onPick, onKidsChange }: { kid: Kid; kids: Kid[]; 
                 </div>
               </div>
             )}
-            <div className="grid grid-cols-4 gap-2">
+            <div className="grid grid-cols-3 gap-2">
               <Quick emoji="🧷" label="Fralda" onClick={() => setForm({ kind: "diaper" })} />
               <Quick emoji="🍼" label="Biberão" onClick={() => setForm({ kind: "bottle" })} />
               <Quick
@@ -282,6 +341,12 @@ function BabyPage({ kid, kids, onPick, onKidsChange }: { kid: Kid; kids: Kid[]; 
                     ? run(() => baby.update(liveSleep.id, { endAt: new Date().toISOString() }), "Acordou ☀️")
                     : run(() => baby.add({ kid: kid.slot, kind: "sleep", at: new Date().toISOString(), endAt: null, data: {}, note: null }), "Bons sonhos 🌙")
                 }
+              />
+              <Quick emoji="🛁" label="Banho" onClick={() => setForm({ kind: "bath" })} />
+              <Quick
+                emoji={liveColic ? "😌" : "😣"}
+                label={liveColic ? "Acalmou" : "Cólica"}
+                onClick={() => (liveColic ? stopColic(liveColic) : startColic())}
               />
               <Quick emoji="➕" label="Mais" onClick={() => setMore(true)} />
             </div>
@@ -310,6 +375,21 @@ function BabyPage({ kid, kids, onPick, onKidsChange }: { kid: Kid; kids: Kid[]; 
               sub={lastVitD ? `última ${ago(lastVitD.at, now)}` : "toca para registar"}
               onClick={vitDToday ? undefined : () => run(() => baby.add({ kid: kid.slot, kind: "med", at: new Date().toISOString(), endAt: null, data: { name: "Vitamina D" }, note: null }), "Vitamina D registada")}
             />
+            <Stat
+              emoji="🛁"
+              label="Último banho"
+              value={lastBath ? ago(lastBath.at, now) : "—"}
+              sub={lastBath ? [hhmm(lastBath.at), describe(lastBath)].filter(Boolean).join(" · ") : "toca para registar"}
+              onClick={() => setForm({ kind: "bath" })}
+            />
+            <Stat
+              emoji="😣"
+              label="Cólicas hoje"
+              value={today.colicN ? fmtDur(today.colicS) : "Nenhuma"}
+              sub={today.colicN ? `${today.colicN} ${today.colicN === 1 ? "episódio" : "episódios"}` : "toca para começar a contar"}
+              warn={today.colicS >= 3 * 3600}
+              onClick={liveColic ? undefined : startColic}
+            />
           </div>
 
           {/* últimas 24 h */}
@@ -335,6 +415,9 @@ function BabyPage({ kid, kids, onPick, onKidsChange }: { kid: Kid; kids: Kid[]; 
 
           {/* semana */}
           <WeekCard week={week} />
+
+          {/* cólicas */}
+          <ColicCard week={week} logs={logs} />
 
           {/* dor da mãe */}
           <PainCard week={week} last24={last24} momName={users.b.name} />
@@ -406,11 +489,11 @@ function BabyPage({ kid, kids, onPick, onKidsChange }: { kid: Kid; kids: Kid[]; 
 
       <Modal open={more} onClose={() => setMore(false)} title="Registar">
         <div className="grid grid-cols-3 gap-2.5">
-          {(["feed", "bottle", "pump", "diaper", "sleep", "growth", "temp", "med", "bath", "note"] as BabyKind[]).map((k) => (
+          {(["feed", "bottle", "pump", "diaper", "sleep", "growth", "temp", "med", "bath", "colic", "note"] as BabyKind[]).map((k) => (
             <Quick
               key={k}
               emoji={KIND_META[k].emoji}
-              label={k === "feed" ? "Mamada (à mão)" : k === "sleep" ? "Sono (à mão)" : KIND_META[k].label}
+              label={k === "feed" ? "Mamada (à mão)" : k === "sleep" ? "Sono (à mão)" : k === "colic" ? "Cólica (à mão)" : KIND_META[k].label}
               onClick={() => {
                 setMore(false);
                 setForm({ kind: k });
@@ -435,6 +518,8 @@ function BabyPage({ kid, kids, onPick, onKidsChange }: { kid: Kid; kids: Kid[]; 
           }}
         />
       )}
+
+      {summary && <SummaryModal kid={kid} kind={summary.kind} periodKey={summary.key} onChange={openSummary} onClose={closeSummary} />}
 
       <BirthModal open={birthOpen} kid={kid} onClose={() => setBirthOpen(false)} onSaved={() => { setBirthOpen(false); onKidsChange(); }} />
     </div>
@@ -608,6 +693,60 @@ function PainCard({ week, last24, momName }: { week: { d: Date; painAvg: number 
   );
 }
 
+function ColicCard({ week, logs }: { week: { d: Date; colicN: number; colicS: number }[]; logs: BabyLog[] }) {
+  if (!week.some((w) => w.colicN)) return null;
+  const max = Math.max(3 * 3600, ...week.map((w) => w.colicS));
+  const days3h = week.filter((w) => w.colicS >= 3 * 3600).length;
+  const total = week.reduce((s, w) => s + w.colicS, 0);
+  const help = new Map<string, number>();
+  for (const l of logs) if (l.kind === "colic") for (const h of (l.data?.helped as string[]) ?? []) if (h !== "nada") help.set(h, (help.get(h) ?? 0) + 1);
+  const top = [...help.entries()].sort((a, b) => b[1] - a[1]).slice(0, 3);
+  // a que horas costumam começar
+  const hours = logs.filter((l) => l.kind === "colic").map((l) => new Date(l.at).getHours());
+  const byH = new Map<number, number>();
+  for (const h of hours) byH.set(h, (byH.get(h) ?? 0) + 1);
+  const peak = hours.length >= 3 ? [...byH.entries()].sort((a, b) => b[1] - a[1])[0] : null;
+  return (
+    <section className="card p-5">
+      <div className="mb-3 flex items-baseline justify-between">
+        <h2 className="font-bold">Cólicas · 7 dias</h2>
+        <span className="text-xs text-muted">{fmtDur(total)} no total</span>
+      </div>
+      <div className="grid grid-cols-7 gap-1.5 text-center">
+        {week.map((w, i) => (
+          <div key={i} className="flex flex-col items-center gap-1">
+            <div className="flex h-16 items-end">
+              <div
+                className="w-4 rounded-t"
+                style={{ height: `${Math.max(w.colicN ? 6 : 0, (w.colicS / max) * 100)}%`, background: w.colicS >= 3 * 3600 ? "var(--danger)" : "#d07a5a" }}
+                title={`${w.colicN} episódios · ${fmtDur(w.colicS)}`}
+              />
+            </div>
+            <p className="tnum text-[11px] font-semibold">{w.colicN ? fmtDur(w.colicS).replace(" min", "′") : "–"}</p>
+            <p className="text-[10px] uppercase text-muted">{i === week.length - 1 ? "hoje" : w.d.toLocaleDateString("pt-PT", { weekday: "short" }).slice(0, 3)}</p>
+          </div>
+        ))}
+      </div>
+      {(top.length > 0 || peak) && (
+        <p className="mt-3 text-sm">
+          {top.length > 0 && (
+            <>
+              <span className="font-semibold">O que tem ajudado:</span> {top.map(([k, n]) => `${(COLIC_HELPS.find((x) => x.k === k)?.label ?? k).toLowerCase()} (${n})`).join(", ")}.{" "}
+            </>
+          )}
+          {peak && <span className="text-muted">Começam sobretudo por volta das {peak[0]}h.</span>}
+        </p>
+      )}
+      {days3h >= 3 && (
+        <p className="mt-3 rounded-2xl bg-[#e5a23a]/15 p-3 text-sm text-[#b5741a]">
+          {days3h} dias com 3 h ou mais de choro esta semana: é o padrão típico das cólicas, mas vale a pena falar com o pediatra para excluir outras causas.
+        </p>
+      )}
+      <p className="mt-3 text-xs text-muted">Choro com febre, vómitos, recusa alimentar, sangue nas fezes ou bebé prostrado não é cólica: SNS 24 (808 24 24 24) ou urgência.</p>
+    </section>
+  );
+}
+
 function GrowthCard({ logs, onAdd }: { logs: BabyLog[]; onAdd: () => void }) {
   const pts = logs.filter((l) => l.data?.weight_g).map((l) => ({ t: Date.parse(l.at), w: Number(l.data.weight_g) }));
   const last = logs.at(-1);
@@ -724,7 +863,8 @@ function LogForm({ kid, kind, log, justEnded, onClose, onSaved }: { kid: KidSlot
   const toast = useToast();
   const d0 = log?.data ?? {};
   const nowIso = new Date().toISOString();
-  const [at, setAt] = useState(toLocalInput(log?.at ?? (kind === "sleep" ? new Date(Date.now() - H).toISOString() : nowIso)));
+  const span = kind === "sleep" || kind === "colic"; // início e fim
+  const [at, setAt] = useState(toLocalInput(log?.at ?? (kind === "sleep" ? new Date(Date.now() - H).toISOString() : kind === "colic" ? new Date(Date.now() - H / 2).toISOString() : nowIso)));
   const [end, setEnd] = useState(toLocalInput(log?.endAt ?? nowIso));
   const [note, setNote] = useState(log?.note ?? "");
   const [busy, setBusy] = useState(false);
@@ -755,6 +895,14 @@ function LogForm({ kid, kind, log, justEnded, onClose, onSaved }: { kid: KidSlot
   const [temp, setTemp] = useState(d0.c ? String(d0.c).replace(".", ",") : "");
   const [med, setMed] = useState(d0.name ?? "");
   const [dose, setDose] = useState(d0.dose ?? "");
+  // banho
+  const [bathType, setBathType] = useState<"imersao" | "esponja" | null>(d0.type ?? (log ? null : "imersao"));
+  const [hair, setHair] = useState<boolean>(!!d0.hair);
+  const [water, setWater] = useState(d0.water_c ? String(d0.water_c).replace(".", ",") : "");
+  const waterN = num(water);
+  // cólica
+  const [intensity, setIntensity] = useState<"leve" | "moderada" | "forte" | null>(d0.intensity ?? null);
+  const [helped, setHelped] = useState<string[]>(d0.helped ?? []);
 
   const meta = KIND_META[kind];
   const colorAlert = poo ? POO_COLORS.find((c) => c.k === color)?.alert : undefined;
@@ -814,6 +962,14 @@ function LogForm({ kid, kind, log, justEnded, onClose, onSaved }: { kid: KidSlot
       case "med":
         if (!med.trim()) return "Indica o medicamento";
         return { at: atIso, endAt: null, data: { name: med.trim(), dose: dose.trim() || null } };
+      case "bath":
+        if (water && !(waterN > 20 && waterN < 45)) return "Temperatura da água inválida";
+        return { at: atIso, endAt: null, data: { type: bathType, hair, water_c: water ? waterN : null } };
+      case "colic": {
+        const e = fromLocalInput(end);
+        if (Date.parse(e) <= Date.parse(atIso)) return "O fim tem de ser depois do início";
+        return { at: atIso, endAt: e, data: { intensity, helped } };
+      }
       default:
         return { at: atIso, endAt: null, data: {} };
     }
@@ -836,16 +992,16 @@ function LogForm({ kid, kind, log, justEnded, onClose, onSaved }: { kid: KidSlot
   }
 
   return (
-    <Modal open onClose={() => !busy && onClose()} title={justEnded ? "🤱 Como correu a mamada?" : `${meta.emoji} ${log ? "" : "Registar "}${meta.label}`.trim()}>
+    <Modal open onClose={() => !busy && onClose()} title={justEnded ? (kind === "colic" ? "😣 Como correu a cólica?" : "🤱 Como correu a mamada?") : `${meta.emoji} ${log ? "" : "Registar "}${meta.label}`.trim()}>
       <div className="space-y-4">
-        <div className={kind === "sleep" ? "grid grid-cols-2 gap-2.5" : ""}>
+        <div className={span ? "grid grid-cols-2 gap-2.5" : ""}>
           <div>
-            <label className="label">{kind === "sleep" || kind === "feed" ? "Início" : "Quando"}</label>
+            <label className="label">{span || kind === "feed" ? "Início" : "Quando"}</label>
             <input className="input" type="datetime-local" value={at} onChange={(e) => setAt(e.target.value)} />
           </div>
-          {kind === "sleep" && (
+          {span && (
             <div>
-              <label className="label">Acordou</label>
+              <label className="label">{kind === "colic" ? "Acalmou" : "Acordou"}</label>
               <input className="input" type="datetime-local" value={end} onChange={(e) => setEnd(e.target.value)} />
             </div>
           )}
@@ -1031,6 +1187,51 @@ function LogForm({ kid, kind, log, justEnded, onClose, onSaved }: { kid: KidSlot
             <div>
               <label className="label">Dose</label>
               <input className="input" value={dose} onChange={(e) => setDose(e.target.value)} placeholder="ex.: 1 gota, 2,5 ml" />
+            </div>
+          </>
+        )}
+
+        {kind === "bath" && (
+          <>
+            <div>
+              <label className="label">Tipo</label>
+              <Seg value={bathType} onChange={setBathType} options={[["imersao", "Imersão"], ["esponja", "Esponja / toalhitas"]]} />
+            </div>
+            <div className="grid grid-cols-2 gap-2.5">
+              <Toggle on={hair} onClick={() => setHair(!hair)} emoji="🧴" label="Lavou a cabeça" />
+              <div>
+                <input className="input h-full" inputMode="decimal" value={water} onChange={(e) => setWater(e.target.value)} placeholder="Água °C (37)" aria-label="Temperatura da água" />
+              </div>
+            </div>
+            {waterN > 38 && <p className="rounded-2xl bg-danger/10 p-3 text-sm text-danger">Água acima de 38 °C pode queimar a pele do bebé. O ideal é 36–37 °C.</p>}
+            {waterN > 0 && waterN < 35 && <p className="rounded-2xl bg-[#e5a23a]/15 p-3 text-sm text-[#b5741a]">Água abaixo de 35 °C arrefece o bebé depressa. O ideal é 36–37 °C.</p>}
+          </>
+        )}
+
+        {kind === "colic" && (
+          <>
+            <div>
+              <label className="label">Intensidade</label>
+              <Seg value={intensity} onChange={setIntensity} options={COLIC_INTENSITY.map((c) => [c.k, c.label] as ["leve" | "moderada" | "forte", string])} />
+            </div>
+            <div>
+              <label className="label">O que ajudou</label>
+              <div className="flex flex-wrap gap-1.5">
+                {COLIC_HELPS.map((b) => {
+                  const on = helped.includes(b.k);
+                  return (
+                    <button
+                      key={b.k}
+                      type="button"
+                      aria-pressed={on}
+                      onClick={() => setHelped(on ? helped.filter((x) => x !== b.k) : [...helped.filter((x) => (b.k === "nada" ? false : x !== "nada")), b.k])}
+                      className={`chip ${on ? "!border-accent !bg-accent-soft !text-accent" : ""}`}
+                    >
+                      {b.label}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
           </>
         )}

@@ -1,0 +1,206 @@
+import { COLIC_HELPS, durationS, fmtDur, type BabyLog } from "./baby";
+
+/** Resumo do bebé numa semana (segunda a domingo) ou num mês. */
+export type PeriodKind = "semana" | "mes";
+
+export interface Period {
+  kind: PeriodKind;
+  /** início (incl.) e fim (excl.), à meia-noite local */
+  from: Date;
+  to: Date;
+  /** chave estável: AAAA-MM-DD da segunda-feira ou AAAA-MM */
+  key: string;
+  label: string;
+}
+
+const pad = (n: number) => String(n).padStart(2, "0");
+const ymd = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const DAY = 864e5;
+
+/** o período (semana ou mês) que contém `d` */
+export function periodOf(kind: PeriodKind, d = new Date()): Period {
+  if (kind === "semana") {
+    const from = new Date(d.getFullYear(), d.getMonth(), d.getDate());
+    from.setDate(from.getDate() - ((from.getDay() + 6) % 7)); // segunda-feira
+    const to = new Date(from);
+    to.setDate(to.getDate() + 7);
+    const last = new Date(to.getTime() - DAY);
+    const f = (x: Date, m: boolean) => x.toLocaleDateString("pt-PT", m ? { day: "numeric", month: "short" } : { day: "numeric" });
+    const sameMonth = from.getMonth() === last.getMonth();
+    return { kind, from, to, key: ymd(from), label: `${f(from, !sameMonth)} a ${f(last, true)}` };
+  }
+  const from = new Date(d.getFullYear(), d.getMonth(), 1);
+  const to = new Date(d.getFullYear(), d.getMonth() + 1, 1);
+  const label = from.toLocaleDateString("pt-PT", { month: "long", year: "numeric" });
+  return { kind, from, to, key: `${from.getFullYear()}-${pad(from.getMonth() + 1)}`, label };
+}
+
+/** o período a partir da chave do URL (AAAA-MM-DD ou AAAA-MM) */
+export function periodFromKey(kind: PeriodKind, key: string | null): Period {
+  if (key && /^\d{4}-\d{2}(-\d{2})?$/.test(key)) {
+    const [y, m, dd] = key.split("-").map(Number);
+    return periodOf(kind, new Date(y, m - 1, dd || 1));
+  }
+  return periodOf(kind);
+}
+
+export const shiftPeriod = (p: Period, n: number): Period =>
+  p.kind === "semana" ? periodOf("semana", new Date(p.from.getTime() + n * 7 * DAY + DAY / 2)) : periodOf("mes", new Date(p.from.getFullYear(), p.from.getMonth() + n, 1));
+
+/** o último período já fechado (o que o sino oferece) */
+export const lastClosed = (kind: PeriodKind, now = new Date()) => shiftPeriod(periodOf(kind, now), -1);
+
+export interface Summary {
+  /** dias contados (num período em curso, só até hoje) */
+  days: number;
+  feeds: number;
+  breast: number;
+  breastS: number;
+  bottles: number;
+  ml: number;
+  pumpMl: number;
+  wet: number;
+  dirty: number;
+  sleepS: number;
+  longestSleepS: number;
+  colics: number;
+  colicS: number;
+  colicDays: number;
+  /** dias com ≥ 3 h de choro (a "regra dos 3") */
+  colicDays3h: number;
+  colicForte: number;
+  helped: { k: string; label: string; n: number }[];
+  baths: number;
+  hairWash: number;
+  painAvg: number | null;
+  painMax: number | null;
+  signs: string[];
+  tempMax: number | null;
+  fevers: number;
+  meds: { name: string; n: number }[];
+  weight: { from: number; to: number; days: number } | null;
+  notes: { at: string; text: string }[];
+}
+
+/** parte de [a, b) que cai dentro de [from, to), em segundos */
+const overlapS = (a: number, b: number, from: number, to: number) => Math.max(0, Math.min(b, to) - Math.max(a, from)) / 1000;
+
+export function summarize(logs: BabyLog[], p: Period, before: BabyLog | null, now = Date.now()): Summary {
+  const from = p.from.getTime();
+  const to = Math.min(p.to.getTime(), now);
+  const days = Math.max(1, Math.ceil((to - from) / DAY));
+  const inP = logs.filter((l) => {
+    const t = Date.parse(l.at);
+    return t >= from && t < p.to.getTime();
+  });
+  const of = (k: BabyLog["kind"]) => inP.filter((l) => l.kind === k);
+  const feeds = of("feed");
+  const bottles = of("bottle");
+  const diapers = of("diaper");
+  const sleeps = of("sleep");
+  const colics = of("colic");
+  const baths = of("bath");
+  const temps = of("temp");
+  const pains = feeds.map((l) => l.data?.pain).filter((x): x is number => typeof x === "number");
+
+  // cólicas por dia (para a regra dos 3 e os dias com cólicas)
+  const colicByDay = new Map<string, number>();
+  for (const l of colics) {
+    const k = ymd(new Date(l.at));
+    colicByDay.set(k, (colicByDay.get(k) ?? 0) + durationS(l, now));
+  }
+  const helpedCount = new Map<string, number>();
+  for (const l of colics) for (const h of (l.data?.helped as string[]) ?? []) helpedCount.set(h, (helpedCount.get(h) ?? 0) + 1);
+
+  const medCount = new Map<string, number>();
+  for (const l of of("med")) {
+    const n = String(l.data?.name ?? "").trim() || "Medicamento";
+    medCount.set(n, (medCount.get(n) ?? 0) + 1);
+  }
+
+  const growth = [...(before ? [before] : []), ...of("growth")].filter((l) => l.data?.weight_g).sort((a, b) => a.at.localeCompare(b.at));
+  const g0 = growth[0];
+  const g1 = growth.at(-1);
+  const weight =
+    g0 && g1 && g0 !== g1 ? { from: Number(g0.data.weight_g), to: Number(g1.data.weight_g), days: (Date.parse(g1.at) - Date.parse(g0.at)) / DAY } : null;
+
+  const tempsC = temps.map((l) => Number(l.data?.c)).filter((c) => Number.isFinite(c));
+
+  return {
+    days,
+    feeds: feeds.length + bottles.length,
+    breast: feeds.length,
+    breastS: feeds.reduce((s, l) => s + durationS(l, now), 0),
+    bottles: bottles.length,
+    ml: bottles.reduce((s, l) => s + (Number(l.data?.ml) || 0), 0),
+    pumpMl: of("pump").reduce((s, l) => s + (Number(l.data?.ml_l) || 0) + (Number(l.data?.ml_r) || 0), 0),
+    wet: diapers.filter((l) => l.data?.pee).length,
+    dirty: diapers.filter((l) => l.data?.poo).length,
+    sleepS: logs
+      .filter((l) => l.kind === "sleep")
+      .reduce((s, l) => s + overlapS(Date.parse(l.at), l.endAt ? Date.parse(l.endAt) : now, from, to), 0),
+    longestSleepS: Math.max(0, ...sleeps.filter((l) => l.endAt).map((l) => durationS(l, now))),
+    colics: colics.length,
+    colicS: colics.reduce((s, l) => s + durationS(l, now), 0),
+    colicDays: colicByDay.size,
+    colicDays3h: [...colicByDay.values()].filter((s) => s >= 3 * 3600).length,
+    colicForte: colics.filter((l) => l.data?.intensity === "forte").length,
+    helped: [...helpedCount.entries()]
+      .filter(([k]) => k !== "nada")
+      .sort((a, b) => b[1] - a[1])
+      .map(([k, n]) => ({ k, n, label: COLIC_HELPS.find((x) => x.k === k)?.label ?? k })),
+    baths: baths.length,
+    hairWash: baths.filter((l) => l.data?.hair).length,
+    painAvg: pains.length ? pains.reduce((a, b) => a + b, 0) / pains.length : null,
+    painMax: pains.length ? Math.max(...pains) : null,
+    signs: [...new Set(feeds.flatMap((l) => (l.data?.breast as string[]) ?? []))],
+    tempMax: tempsC.length ? Math.max(...tempsC) : null,
+    fevers: tempsC.filter((c) => c >= 38).length,
+    meds: [...medCount.entries()].sort((a, b) => b[1] - a[1]).map(([name, n]) => ({ name, n })),
+    weight,
+    notes: inP
+      .filter((l) => l.kind === "note" && l.note)
+      .map((l) => ({ at: l.at, text: l.note! })),
+  };
+}
+
+const f1 = (x: number) => x.toLocaleString("pt-PT", { maximumFractionDigits: 1 });
+export const perDay = (x: number, s: Summary) => x / s.days;
+
+/** variação vs. período anterior, em texto curto ("+1,2", "−30 min") ou null se não há base */
+export function delta(cur: number, prev: number | null | undefined, fmt: (x: number) => string = f1): string | null {
+  if (prev == null || !Number.isFinite(prev) || (prev === 0 && cur === 0)) return null;
+  const d = cur - prev;
+  if (Math.abs(d) < 1e-9) return "=";
+  return `${d > 0 ? "+" : "−"}${fmt(Math.abs(d))}`;
+}
+
+/** texto simples para partilhar (pediatra, a outra pessoa, notas) */
+export function summaryText(name: string, p: Period, s: Summary, ageLabel: string | null): string {
+  const L: string[] = [];
+  L.push(`${name} · resumo ${p.kind === "semana" ? "da semana" : "do mês"} (${p.label})${ageLabel ? ` · ${ageLabel}` : ""}`);
+  L.push("");
+  L.push(
+    `🤱 Alimentação: ${f1(perDay(s.feeds, s))} por dia (${s.breast} ${s.breast === 1 ? "mamada" : "mamadas"}${s.breast ? `, ${fmtDur(s.breastS / Math.max(1, s.breast))} em média` : ""}${s.bottles ? `; ${s.bottles} biberões, ${s.ml} ml` : ""})`,
+  );
+  L.push(`🧷 Fraldas: ${f1(perDay(s.wet, s))} molhadas e ${f1(perDay(s.dirty, s))} cocós por dia`);
+  if (s.sleepS) L.push(`😴 Sono registado: ${fmtDur(perDay(s.sleepS, s))} por dia · período mais longo ${fmtDur(s.longestSleepS)}`);
+  if (s.colics)
+    L.push(
+      `😣 Cólicas: ${s.colics} ${s.colics === 1 ? "episódio" : "episódios"}, ${fmtDur(s.colicS)} no total, em ${s.colicDays} de ${s.days} dias${s.colicDays3h ? ` (${s.colicDays3h} ${s.colicDays3h === 1 ? "dia" : "dias"} com 3 h ou mais)` : ""}${s.helped.length ? ` · ajudou: ${s.helped.slice(0, 3).map((h) => h.label.toLowerCase()).join(", ")}` : ""}`,
+    );
+  if (s.baths) L.push(`🛁 Banhos: ${s.baths}`);
+  if (s.weight) {
+    const g = s.weight.to - s.weight.from;
+    L.push(`⚖️ Peso: ${(s.weight.to / 1000).toFixed(3).replace(".", ",")} kg (${g >= 0 ? "+" : "−"}${Math.abs(Math.round(g))} g em ${Math.round(s.weight.days)} dias, ${Math.round((g / Math.max(1, s.weight.days)) * 7)} g/semana)`);
+  }
+  if (s.tempMax != null) L.push(`🌡️ Temperatura máxima: ${f1(s.tempMax)} °C${s.fevers ? ` · ${s.fevers} registos com febre` : ""}`);
+  if (s.meds.length) L.push(`💊 Medicamentos: ${s.meds.map((m) => `${m.name} ×${m.n}`).join(", ")}`);
+  if (s.painAvg != null) L.push(`Dor a amamentar: média ${f1(s.painAvg)}/10, máx. ${s.painMax}/10`);
+  if (s.notes.length) {
+    L.push("");
+    L.push("📝 Notas:");
+    for (const n of s.notes) L.push(`- ${new Date(n.at).toLocaleDateString("pt-PT", { day: "numeric", month: "short" })}: ${n.text}`);
+  }
+  return L.join("\n");
+}
