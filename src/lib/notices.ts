@@ -3,7 +3,7 @@ import { contractStatus, inDays, longDate, priceInfo } from "./contracts";
 import { currentMonth, money, monthKey, monthLabel } from "./format";
 import { addDays, occurrences, todayIso, whenLabel } from "./agenda";
 import type { Activity, Contract, Expense, FamilyEvent, UserId } from "./types";
-import { baby, type Kid } from "./baby";
+import { baby, isBaby, type Kid } from "./baby";
 import { lastClosed } from "./babySummary";
 
 export interface Notice {
@@ -149,9 +149,9 @@ export function eventNotices(events: FamilyEvent[], me: UserId, today = todayIso
  */
 export async function babySummaryNotices(today = new Date()): Promise<Notice[]> {
   const kids = await baby.kids();
-  // o bebé: o que nasceu mais recentemente, se tiver menos de 3 anos
-  const kid: Kid | undefined = kids.filter((k) => k.birthDate).sort((a, b) => b.birthDate!.localeCompare(a.birthDate!))[0];
-  if (!kid || today.getTime() - Date.parse(kid.birthDate! + "T00:00:00") > 3 * 365 * 864e5) return [];
+  // o bebé: o que nasceu mais recentemente, se ainda for bebé (< 3 anos)
+  const kid: Kid | undefined = kids.filter((k) => k.birthDate && isBaby(k, today)).sort((a, b) => b.birthDate!.localeCompare(a.birthDate!))[0];
+  if (!kid) return [];
   const out: Notice[] = [];
   const w = lastClosed("semana", today);
   const m = lastClosed("mes", today);

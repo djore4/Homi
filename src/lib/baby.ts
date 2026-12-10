@@ -57,6 +57,11 @@ export interface Kid {
   birthDate: string | null;
 }
 
+/** bebé = sem data de nascimento (ainda por definir) ou com menos de 3 anos; os mais velhos não aparecem no separador */
+export const BABY_MAX_DAYS = 3 * 365;
+export const isBaby = (k: Kid, now = new Date()) =>
+  !k.birthDate || (now.getTime() - new Date(k.birthDate + "T00:00:00").getTime()) / 864e5 < BABY_MAX_DAYS;
+
 function check<T>(res: { data: T | null; error: { message: string } | null }, what: string): T {
   if (res.error) throw new Error(`${what}: ${res.error.message}`);
   return res.data as T;
