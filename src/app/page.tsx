@@ -20,6 +20,7 @@ import { MonthSwitcher } from "@/components/MonthSwitcher";
 import { ErrorCard, PageSkeleton } from "@/components/Skeleton";
 import { ExpenseList, parseFilter } from "@/components/ExpenseList";
 import { useToast } from "@/components/Toast";
+import { ExpensesTabs } from "@/components/ExpensesTabs";
 
 export default function Home() {
   return (
@@ -64,6 +65,7 @@ function HomeInner() {
 
   return (
     <div className="space-y-5">
+      <ExpensesTabs active="mes" />
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <p className="text-sm font-medium text-muted">Despesas</p>

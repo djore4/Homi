@@ -110,7 +110,7 @@ function Shell({ children }: { children: React.ReactNode }) {
   if (!hh || !me || onLogin) return <Splash />;
 
   const ctx: AppCtx = { ...hh, slot: me.slot, email: me.email, refresh: load };
-  const hideFab = path.startsWith("/despesas/nova") || path.startsWith("/despesas/editar") || path.startsWith("/listas") || path.startsWith("/agenda") || path.startsWith("/investimentos") || path.startsWith("/contratos") || path.startsWith("/bebe");
+  const hideFab = path.startsWith("/despesas/nova") || path.startsWith("/despesas/editar") || path.startsWith("/listas") || path.startsWith("/agenda") || path.startsWith("/investimentos") || path.startsWith("/contratos") || path.startsWith("/bebe") || path.startsWith("/refeicoes");
 
   return (
     <Ctx.Provider value={ctx}>

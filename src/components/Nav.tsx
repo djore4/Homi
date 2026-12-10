@@ -9,7 +9,7 @@ const ITEMS: { href: string; label: string; short: string; icon: IconName }[] = 
   { href: "/", label: "Despesas", short: "Despesas", icon: "receipt" },
   { href: "/agenda/", label: "Agenda", short: "Agenda", icon: "calendar" },
   { href: "/bebe/", label: "Bebé", short: "Bebé", icon: "baby" },
-  { href: "/contratos/", label: "Contratos", short: "Contratos", icon: "contract" },
+  { href: "/refeicoes/", label: "Refeições", short: "Refeições", icon: "meal" },
   { href: "/listas/", label: "Listas e notas", short: "Listas", icon: "list" },
   { href: "/investimentos/", label: "Investimentos", short: "Investir", icon: "trend" },
 ];
@@ -20,8 +20,8 @@ export function Nav() {
   const path = raw.replace(/\/$/, "") || "/";
   const active = (href: string) => {
     const h = href.replace(/\/$/, "") || "/";
-    // o separador Despesas é a página inicial e também cobre /despesas/nova, /despesas/editar…
-    if (h === "/") return path === "/" || path.startsWith("/despesas");
+    // o separador Despesas é a página inicial e também cobre /despesas/nova, /despesas/editar… e os contratos
+    if (h === "/") return path === "/" || path.startsWith("/despesas") || path.startsWith("/contratos");
     return path.startsWith(h);
   };
   return (
@@ -52,7 +52,7 @@ export function Nav() {
         <Link href="/despesas/nova/" className="btn mt-6">
           <Icon name="plus" className="h-4 w-4" strokeWidth={2.6} /> Nova despesa
         </Link>
-        <p className="mt-auto px-2 text-xs text-muted">Despesas, agenda, bebé, contratos, listas e notas partilhadas</p>
+        <p className="mt-auto px-2 text-xs text-muted">Despesas e contratos, agenda, bebé, refeições, listas e notas partilhadas</p>
       </nav>
 
       {/* telemóvel: barra em baixo */}

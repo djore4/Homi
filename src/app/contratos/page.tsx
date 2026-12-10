@@ -13,6 +13,7 @@ import { useHousehold } from "@/components/AppShell";
 import { Avatar } from "@/components/Avatar";
 import { Icon } from "@/components/Icons";
 import { ErrorCard, ListSkeleton } from "@/components/Skeleton";
+import { ExpensesTabs } from "@/components/ExpensesTabs";
 
 export default function Contratos() {
   useCategories();
@@ -40,6 +41,7 @@ export default function Contratos() {
 
   return (
     <div className="space-y-6">
+      <ExpensesTabs active="contratos" />
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <p className="text-sm font-medium text-muted">Contratos e despesas fixas</p>
