@@ -18,6 +18,7 @@ import {
   fmtDur,
   fromLocalInput,
   hhmm,
+  isBaby,
   KIND_META,
   lastSide,
   POO_COLORS,
@@ -78,9 +79,9 @@ function BebeInner() {
   const [slot, setSlot] = useState<KidSlot | null>(null);
   if (kidsQ.error) return <ErrorCard message={kidsQ.error} />;
   if (!kidsQ.data) return <Skeleton className="h-96" />;
-  const kids = kidsQ.data;
+  const kids = kidsQ.data.filter((k) => isBaby(k));
   if (!kids.length)
-    return <ErrorCard message="Ainda não há filhos na base de dados (tabela casa_kids)." />;
+    return <ErrorCard message="Não há nenhum bebé: os filhos com 3 anos ou mais não aparecem aqui (tabela casa_kids)." />;
   const kid = kids.find((k) => k.slot === slot) ?? defaultKid(kids)!;
   return <BabyPage key={kid.slot} kid={kid} kids={kids} onPick={setSlot} onKidsChange={kidsQ.reload} />;
 }
