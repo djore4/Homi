@@ -335,6 +335,9 @@ function BabyPage({ kid, kids, onPick, onKidsChange }: { kid: Kid; kids: Kid[]; 
                     </button>
                   ))}
                 </div>
+                <button type="button" className="mt-2 w-full px-1 text-left text-xs text-muted hover:text-ink" onClick={() => setForm({ kind: "feed" })}>
+                  Esqueceste-te de começar? Registar uma mamada já feita
+                </button>
               </div>
             )}
             <div className="grid grid-cols-3 gap-2">
@@ -500,10 +503,12 @@ function BabyPage({ kid, kids, onPick, onKidsChange }: { kid: Kid; kids: Kid[]; 
             <Quick
               key={k}
               emoji={KIND_META[k].emoji}
-              label={k === "feed" ? "Mamada (à mão)" : k === "sleep" ? "Sono (à mão)" : k === "colic" ? "Cólica (à mão)" : KIND_META[k].label}
+              label={k === "feed" ? (liveFeed ? "Mamada (à mão)" : "Começar mamada") : k === "sleep" ? "Sono (à mão)" : k === "colic" ? "Cólica (à mão)" : KIND_META[k].label}
               onClick={() => {
                 setMore(false);
-                setForm({ kind: k });
+                // a mamada começa com o cronómetro; os detalhes pedem-se só no fim
+                if (k === "feed" && !liveFeed) startFeed(nextSide ?? "L");
+                else setForm({ kind: k });
               }}
             />
           ))}
