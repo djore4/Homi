@@ -1,14 +1,14 @@
 import { COLIC_HELPS, durationS, fmtDur, type BabyLog } from "./baby";
 
-/** Resumo do bebé numa semana (segunda a domingo) ou num mês. */
-export type PeriodKind = "semana" | "mes";
+/** Resumo do bebé num dia, numa semana (segunda a domingo) ou num mês. */
+export type PeriodKind = "dia" | "semana" | "mes";
 
 export interface Period {
   kind: PeriodKind;
   /** início (incl.) e fim (excl.), à meia-noite local */
   from: Date;
   to: Date;
-  /** chave estável: AAAA-MM-DD da segunda-feira ou AAAA-MM */
+  /** chave estável: AAAA-MM-DD (o dia ou a segunda-feira) ou AAAA-MM */
   key: string;
   label: string;
 }
@@ -17,8 +17,14 @@ const pad = (n: number) => String(n).padStart(2, "0");
 const ymd = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 const DAY = 864e5;
 
-/** o período (semana ou mês) que contém `d` */
+/** o período (dia, semana ou mês) que contém `d` */
 export function periodOf(kind: PeriodKind, d = new Date()): Period {
+  if (kind === "dia") {
+    const from = new Date(d.getFullYear(), d.getMonth(), d.getDate());
+    const to = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1);
+    const label = from.toLocaleDateString("pt-PT", { weekday: "long", day: "numeric", month: "long" });
+    return { kind, from, to, key: ymd(from), label };
+  }
   if (kind === "semana") {
     const from = new Date(d.getFullYear(), d.getMonth(), d.getDate());
     from.setDate(from.getDate() - ((from.getDay() + 6) % 7)); // segunda-feira
@@ -45,7 +51,11 @@ export function periodFromKey(kind: PeriodKind, key: string | null): Period {
 }
 
 export const shiftPeriod = (p: Period, n: number): Period =>
-  p.kind === "semana" ? periodOf("semana", new Date(p.from.getTime() + n * 7 * DAY + DAY / 2)) : periodOf("mes", new Date(p.from.getFullYear(), p.from.getMonth() + n, 1));
+  p.kind === "dia"
+    ? periodOf("dia", new Date(p.from.getFullYear(), p.from.getMonth(), p.from.getDate() + n))
+    : p.kind === "semana"
+      ? periodOf("semana", new Date(p.from.getTime() + n * 7 * DAY + DAY / 2))
+      : periodOf("mes", new Date(p.from.getFullYear(), p.from.getMonth() + n, 1));
 
 /** o último período já fechado (o que o sino oferece) */
 export const lastClosed = (kind: PeriodKind, now = new Date()) => shiftPeriod(periodOf(kind, now), -1);
@@ -78,7 +88,13 @@ export interface Summary {
   tempMax: number | null;
   fevers: number;
   meds: { name: string; n: number }[];
-  weight: { from: number; to: number; days: number } | null;
+  /** ganho entre a pesagem anterior ao período e a última do período; `at` = data da última */
+  weight: { from: number; to: number; days: number; at: string } | null;
+  /** maior intervalo entre o início de duas alimentações seguidas (mama ou biberão), em segundos */
+  maxFeedGapS: number;
+  /** primeira e última alimentação do período */
+  firstFeedAt: string | null;
+  lastFeedAt: string | null;
   notes: { at: string; text: string }[];
 }
 
@@ -122,7 +138,17 @@ export function summarize(logs: BabyLog[], p: Period, before: BabyLog | null, no
   const g0 = growth[0];
   const g1 = growth.at(-1);
   const weight =
-    g0 && g1 && g0 !== g1 ? { from: Number(g0.data.weight_g), to: Number(g1.data.weight_g), days: (Date.parse(g1.at) - Date.parse(g0.at)) / DAY } : null;
+    g0 && g1 && g0 !== g1 ? { from: Number(g0.data.weight_g), to: Number(g1.data.weight_g), days: (Date.parse(g1.at) - Date.parse(g0.at)) / DAY, at: g1.at } : null;
+
+  // intervalos entre alimentações: conta a partir da última do período anterior (os logs trazem-no)
+  const feedTimes = logs
+    .filter((l) => l.kind === "feed" || l.kind === "bottle")
+    .map((l) => Date.parse(l.at))
+    .filter((t) => t < p.to.getTime())
+    .sort((a, b) => a - b);
+  let maxFeedGapS = 0;
+  for (let i = 1; i < feedTimes.length; i++) if (feedTimes[i] >= from) maxFeedGapS = Math.max(maxFeedGapS, (feedTimes[i] - feedTimes[i - 1]) / 1000);
+  const feedsIn = [...feeds, ...bottles].map((l) => l.at).sort();
 
   const tempsC = temps.map((l) => Number(l.data?.c)).filter((c) => Number.isFinite(c));
 
@@ -158,6 +184,9 @@ export function summarize(logs: BabyLog[], p: Period, before: BabyLog | null, no
     fevers: tempsC.filter((c) => c >= 38).length,
     meds: [...medCount.entries()].sort((a, b) => b[1] - a[1]).map(([name, n]) => ({ name, n })),
     weight,
+    maxFeedGapS,
+    firstFeedAt: feedsIn[0] ?? null,
+    lastFeedAt: feedsIn.at(-1) ?? null,
     notes: inP
       .filter((l) => l.kind === "note" && l.note)
       .map((l) => ({ at: l.at, text: l.note! })),
@@ -175,11 +204,42 @@ export function delta(cur: number, prev: number | null | undefined, fmt: (x: num
   return `${d > 0 ? "+" : "−"}${fmt(Math.abs(d))}`;
 }
 
+const hm = (iso: string) => new Date(iso).toLocaleTimeString("pt-PT", { hour: "2-digit", minute: "2-digit" });
+
+/** o mesmo texto, para um só dia: totais em vez de médias */
+function dayText(L: string[], s: Summary, p: Period): string {
+  L.push(
+    `🤱 Alimentação: ${s.feeds} (${s.breast} ${s.breast === 1 ? "mamada" : "mamadas"}${s.breast ? `, ${fmtDur(s.breastS)} ao todo` : ""}${s.bottles ? `; ${s.bottles} ${s.bottles === 1 ? "biberão" : "biberões"}, ${s.ml} ml` : ""})`,
+  );
+  if (s.firstFeedAt) L.push(`   primeira às ${hm(s.firstFeedAt)}, última às ${hm(s.lastFeedAt!)}${s.maxFeedGapS ? ` · maior intervalo ${fmtDur(s.maxFeedGapS)}` : ""}`);
+  L.push(`🧷 Fraldas: ${s.wet} ${s.wet === 1 ? "molhada" : "molhadas"}, ${s.dirty} ${s.dirty === 1 ? "cocó" : "cocós"}`);
+  if (s.sleepS) L.push(`😴 Sono registado: ${fmtDur(s.sleepS)} · período mais longo ${fmtDur(s.longestSleepS)}`);
+  if (s.colics)
+    L.push(
+      `😣 Cólicas: ${s.colics} ${s.colics === 1 ? "episódio" : "episódios"}, ${fmtDur(s.colicS)}${s.helped.length ? ` · ajudou: ${s.helped.slice(0, 3).map((h) => h.label.toLowerCase()).join(", ")}` : ""}`,
+    );
+  if (s.baths) L.push(`🛁 Banho${s.hairWash ? " (com cabeça)" : ""}`);
+  if (s.weight && Date.parse(s.weight.at) >= p.from.getTime()) {
+    const g = s.weight.to - s.weight.from;
+    L.push(`⚖️ Peso: ${(s.weight.to / 1000).toFixed(3).replace(".", ",")} kg (${g >= 0 ? "+" : "−"}${Math.abs(Math.round(g))} g desde a pesagem anterior)`);
+  }
+  if (s.tempMax != null) L.push(`🌡️ Temperatura máxima: ${f1(s.tempMax)} °C${s.fevers ? " · febre" : ""}`);
+  if (s.meds.length) L.push(`💊 Medicamentos: ${s.meds.map((m) => `${m.name}${m.n > 1 ? ` ×${m.n}` : ""}`).join(", ")}`);
+  if (s.painAvg != null) L.push(`Dor a amamentar: média ${f1(s.painAvg)}/10, máx. ${s.painMax}/10`);
+  if (s.notes.length) {
+    L.push("");
+    L.push("📝 Notas:");
+    for (const n of s.notes) L.push(`- ${hm(n.at)}: ${n.text}`);
+  }
+  return L.join("\n");
+}
+
 /** texto simples para partilhar (pediatra, a outra pessoa, notas) */
 export function summaryText(name: string, p: Period, s: Summary, ageLabel: string | null): string {
   const L: string[] = [];
-  L.push(`${name} · resumo ${p.kind === "semana" ? "da semana" : "do mês"} (${p.label})${ageLabel ? ` · ${ageLabel}` : ""}`);
+  L.push(`${name} · resumo ${p.kind === "dia" ? "do dia" : p.kind === "semana" ? "da semana" : "do mês"} (${p.label})${ageLabel ? ` · ${ageLabel}` : ""}`);
   L.push("");
+  if (p.kind === "dia") return dayText(L, s, p);
   L.push(
     `🤱 Alimentação: ${f1(perDay(s.feeds, s))} por dia (${s.breast} ${s.breast === 1 ? "mamada" : "mamadas"}${s.breast ? `, ${fmtDur(s.breastS / Math.max(1, s.breast))} em média` : ""}${s.bottles ? `; ${s.bottles} biberões, ${s.ml} ml` : ""})`,
   );

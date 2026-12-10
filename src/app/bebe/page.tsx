@@ -105,13 +105,13 @@ function BabyPage({ kid, kids, onPick, onKidsChange }: { kid: Kid; kids: Kid[]; 
   const [more, setMore] = useState(false);
   const [birthOpen, setBirthOpen] = useState(false);
   const [showAll, setShowAll] = useState(false);
-  // resumo da semana/mês: abre pelo botão ou pelo aviso do sino (?resumo=semana&p=AAAA-MM-DD)
+  // resumo do dia/semana/mês: abre pelo botão ou pelo aviso do sino (?resumo=semana&p=AAAA-MM-DD)
   const params = useSearchParams();
   const router = useRouter();
   const pathname = usePathname();
   const resumo = params.get("resumo");
   const summary: { kind: PeriodKind; key: string | null } | null =
-    resumo === "semana" || resumo === "mes" ? { kind: resumo, key: params.get("p") } : null;
+    resumo === "dia" || resumo === "semana" || resumo === "mes" ? { kind: resumo, key: params.get("p") } : null;
   const openSummary = (kind: PeriodKind, key?: string) => router.replace(`${pathname}?resumo=${kind}${key ? `&p=${key}` : ""}`, { scroll: false });
   const closeSummary = () => router.replace(pathname, { scroll: false });
 
@@ -265,7 +265,7 @@ function BabyPage({ kid, kids, onPick, onKidsChange }: { kid: Kid; kids: Kid[]; 
               ))}
             </div>
           )}
-          <button type="button" className="btn btn-ghost !px-3 !py-1.5 text-sm" onClick={() => openSummary("semana")}>
+          <button type="button" className="btn btn-ghost !px-3 !py-1.5 text-sm" onClick={() => openSummary("dia")}>
             📊 Resumo
           </button>
         </div>
