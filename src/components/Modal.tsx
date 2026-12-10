@@ -4,6 +4,27 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Icon } from "./Icons";
 
+// Trava o scroll da página por trás (também no iPhone, onde overflow:hidden não chega) e devolve-a ao mesmo
+// sítio. Contado ao nível do módulo: com janelas sobrepostas (ex.: confirmação "Apagar" por cima de um prato)
+// só a primeira guarda o estado original e só a última o repõe, seja qual for a ordem em que fecham.
+let locks = 0;
+let saved: { y: number; style: Record<"overflow" | "position" | "top" | "left" | "right", string> } | null = null;
+
+function lockScroll() {
+  if (locks++ > 0) return;
+  const b = document.body.style;
+  const y = window.scrollY;
+  saved = { y, style: { overflow: b.overflow, position: b.position, top: b.top, left: b.left, right: b.right } };
+  Object.assign(b, { overflow: "hidden", position: "fixed", top: `-${y}px`, left: "0", right: "0" });
+}
+
+function unlockScroll() {
+  if (locks === 0 || --locks > 0 || !saved) return;
+  Object.assign(document.body.style, saved.style);
+  window.scrollTo(0, saved.y);
+  saved = null;
+}
+
 /** Folha inferior no telemóvel, janela centrada no ecrã grande. Fecha com Esc ou toque fora. */
 export function Modal({
   open,
@@ -32,17 +53,10 @@ export function Modal({
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [open]);
-  // trava o scroll da página por trás (também no iPhone, onde overflow:hidden não chega) e devolve-a ao mesmo sítio
   useEffect(() => {
     if (!open) return;
-    const b = document.body.style;
-    const prev = { overflow: b.overflow, position: b.position, top: b.top, left: b.left, right: b.right };
-    const y = window.scrollY;
-    Object.assign(b, { overflow: "hidden", position: "fixed", top: `-${y}px`, left: "0", right: "0" });
-    return () => {
-      Object.assign(b, prev);
-      window.scrollTo(0, y);
-    };
+    lockScroll();
+    return unlockScroll;
   }, [open]);
 
   if (!open || !mounted) return null;
