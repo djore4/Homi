@@ -1,9 +1,8 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ageLabel, BREAST_SIGNS, baby, fmtDur, hhmm, KIND_META, type BabyLog, type Kid } from "@/lib/baby";
 import { delta, perDay, periodFromKey, periodOf, shiftPeriod, summarize, summaryText, type Period, type PeriodKind, type Summary } from "@/lib/babySummary";
-import { useAsync } from "@/lib/useAsync";
 import { Modal } from "@/components/Modal";
 import { ErrorCard, Skeleton } from "@/components/Skeleton";
 import { useToast } from "@/components/Toast";
@@ -14,38 +13,75 @@ const minFmt = (sec: number) => fmtDur(sec);
 /** Resumo do dia, da semana ou do mês, com comparação com o período anterior e texto para partilhar. */
 export function SummaryModal({
   kid,
-  kind,
+  kind: initialKind,
   periodKey,
-  onChange,
   onClose,
 }: {
   kid: Kid;
   kind: PeriodKind;
   periodKey: string | null;
-  onChange: (kind: PeriodKind, key?: string) => void;
   onClose: () => void;
 }) {
   const toast = useToast();
-  const p = periodFromKey(kind, periodKey);
-  const prev = shiftPeriod(p, -1);
+  // o período vive aqui: trocar Dia/Semana/Mês ou andar para trás não mexe no URL
+  // (cada mudança de URL era uma navegação do Next, com atraso e a página a re-renderizar)
+  const [sel, setSel] = useState<{ kind: PeriodKind; key: string | null }>({ kind: initialKind, key: periodKey });
+  const kind = sel.kind;
+  const p = periodFromKey(kind, sel.key);
   const isCurrent = p.key === periodOf(kind).key;
-  const q = useAsync(async () => {
-    const [logs, before, beforePrev] = await Promise.all([
+  const go = (k: PeriodKind, key: string | null = null) => setSel({ kind: k, key });
+
+  // o aviso do sino pode abrir outro período com a folha já aberta
+  useEffect(() => setSel({ kind: initialKind, key: periodKey }), [initialKind, periodKey]);
+
+  // dados por período, em cache: voltar a um período já visto é imediato
+  const cache = useRef(new Map<string, Loaded>());
+  const id = `${kind}:${p.key}`;
+  const [loaded, setLoaded] = useState<Loaded | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    const hit = cache.current.get(id);
+    if (hit) {
+      setLoaded(hit);
+      return;
+    }
+    let live = true;
+    setError(null);
+    const prev = shiftPeriod(p, -1);
+    Promise.all([
       baby.range(kid.slot, prev.from.toISOString(), p.to.toISOString()),
       baby.growthBefore(kid.slot, p.from.toISOString()),
       baby.growthBefore(kid.slot, prev.from.toISOString()),
-    ]);
-    const now = Date.now();
-    const inP = logs.filter((l) => Date.parse(l.at) >= p.from.getTime());
-    return { cur: summarize(logs, p, before, now), prev: summarize(logs, prev, beforePrev, now), empty: !inP.length, inP };
-  }, [kid.slot, p.key, kind]);
+    ])
+      .then(([logs, before, beforePrev]) => {
+        const now = Date.now();
+        const inP = logs.filter((l) => Date.parse(l.at) >= p.from.getTime());
+        const r: Loaded = { id, p, cur: summarize(logs, p, before, now), prev: summarize(logs, prev, beforePrev, now), empty: !inP.length, inP };
+        // o período em curso muda com o tempo: só os fechados ficam em cache
+        if (p.key !== periodOf(kind).key) cache.current.set(id, r);
+        if (live) setLoaded(r);
+      })
+      .catch((e) => live && setError(e instanceof Error ? e.message : String(e)));
+    return () => {
+      live = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [kid.slot, id]);
+  const q = { data: loaded, stale: !!loaded && loaded.id !== id };
+
+  // ao mudar de período, volta ao topo da folha
+  const top = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    top.current?.closest("[role=dialog]")?.scrollTo({ top: 0 });
+  }, [id]);
 
   // idade no fim do período (ou hoje)
   const ageAt = kid.birthDate ? ageLabel(kid.birthDate, isCurrent ? new Date() : new Date(p.to.getTime() - 1)) : null;
 
   async function share() {
     if (!q.data) return;
-    const text = summaryText(kid.name, p, q.data.cur, ageAt);
+    if (!q.data || q.stale) return;
+    const text = summaryText(kid.name, q.data.p, q.data.cur, ageAt);
     try {
       if (navigator.share) {
         await navigator.share({ title: `${kid.name} · resumo`, text });
@@ -64,7 +100,8 @@ export function SummaryModal({
 
   return (
     <Modal open onClose={onClose} title={`📊 ${kid.name} · resumo`}>
-      <div className="space-y-4">
+      {/* altura mínima fixa: a folha não salta quando o conteúdo de um período é mais curto */}
+      <div ref={top} className="min-h-[min(72dvh,46rem)] space-y-4">
         <div className="seg w-full text-sm">
           {(
             [
@@ -73,40 +110,54 @@ export function SummaryModal({
               ["mes", "Mês"],
             ] as const
           ).map(([k, l]) => (
-            <button key={k} type="button" aria-pressed={kind === k} onClick={() => onChange(k)} className="flex-1">
+            <button key={k} type="button" aria-pressed={kind === k} onClick={() => go(k)} className="flex-1">
               {l}
             </button>
           ))}
         </div>
         <div className="flex items-center justify-between gap-2">
-          <button type="button" className="icon-btn" aria-label="Período anterior" onClick={() => onChange(kind, prev.key)}>
+          <button type="button" className="icon-btn" aria-label="Período anterior" onClick={() => go(kind, shiftPeriod(p, -1).key)}>
             ‹
           </button>
           <div className="text-center">
             <p className="font-bold first-letter:uppercase">{p.label}</p>
             <p className="text-xs text-muted">{[isCurrent ? (kind === "dia" ? "hoje, até agora" : "em curso, até hoje") : null, ageAt].filter(Boolean).join(" · ")}</p>
           </div>
-          <button type="button" className="icon-btn disabled:opacity-30" aria-label="Período seguinte" disabled={isCurrent} onClick={() => onChange(kind, shiftPeriod(p, 1).key)}>
+          <button type="button" className="icon-btn disabled:opacity-30" aria-label="Período seguinte" disabled={isCurrent} onClick={() => go(kind, shiftPeriod(p, 1).key)}>
             ›
           </button>
         </div>
 
-        {q.error ? (
-          <ErrorCard message={q.error} />
+        {error ? (
+          <ErrorCard message={error} />
         ) : !q.data ? (
           <Skeleton className="h-72" />
-        ) : q.data.empty ? (
-          <p className="rounded-2xl bg-soft p-5 text-center text-sm text-muted">Nada registado neste período.</p>
         ) : (
-          <Body p={p} s={q.data.cur} prev={q.data.prev} logs={q.data.inP} partial={isCurrent} />
+          // enquanto chega o período novo, fica o anterior esbatido (em vez de piscar ou encolher)
+          <div className={`transition-opacity duration-150 ${q.stale ? "pointer-events-none opacity-40" : ""}`} aria-busy={q.stale}>
+            {q.data.empty ? (
+              <p className="rounded-2xl bg-soft p-5 text-center text-sm text-muted">Nada registado neste período.</p>
+            ) : (
+              <Body p={q.data.p} s={q.data.cur} prev={q.data.prev} logs={q.data.inP} partial={q.data.p.key === periodOf(q.data.p.kind).key} />
+            )}
+          </div>
         )}
 
-        <button type="button" className="btn w-full" disabled={!q.data || q.data.empty} onClick={share}>
+        <button type="button" className="btn w-full" disabled={!q.data || q.stale || q.data.empty} onClick={share}>
           Partilhar / copiar resumo
         </button>
       </div>
     </Modal>
   );
+}
+
+interface Loaded {
+  id: string;
+  p: Period;
+  cur: Summary;
+  prev: Summary;
+  empty: boolean;
+  inP: BabyLog[];
 }
 
 function Body({ p, s, prev, logs, partial }: { p: Period; s: Summary; prev: Summary; logs: BabyLog[]; partial: boolean }) {
