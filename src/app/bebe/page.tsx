@@ -424,7 +424,7 @@ function BabyPage({ kid, kids, onPick, onKidsChange }: { kid: Kid; kids: Kid[]; 
           <PainCard week={week} last24={last24} momName={users.b.name} />
 
           {/* crescimento */}
-          <GrowthCard logs={growthQ.data ?? []} onAdd={() => setForm({ kind: "growth" })} />
+          <GrowthCard logs={growthQ.data ?? []} />
 
           {/* cronologia */}
           <section className="space-y-3">
@@ -520,7 +520,7 @@ function BabyPage({ kid, kids, onPick, onKidsChange }: { kid: Kid; kids: Kid[]; 
         />
       )}
 
-      {summary && <SummaryModal kid={kid} kind={summary.kind} periodKey={summary.key} onChange={openSummary} onClose={closeSummary} />}
+      {summary && <SummaryModal kid={kid} kind={summary.kind} periodKey={summary.key} onClose={closeSummary} />}
 
       <BirthModal open={birthOpen} kid={kid} onClose={() => setBirthOpen(false)} onSaved={() => { setBirthOpen(false); onKidsChange(); }} />
     </div>
@@ -748,19 +748,14 @@ function ColicCard({ week, logs }: { week: { d: Date; colicN: number; colicS: nu
   );
 }
 
-function GrowthCard({ logs, onAdd }: { logs: BabyLog[]; onAdd: () => void }) {
+function GrowthCard({ logs }: { logs: BabyLog[] }) {
   const pts = logs.filter((l) => l.data?.weight_g).map((l) => ({ t: Date.parse(l.at), w: Number(l.data.weight_g) }));
   const last = logs.at(-1);
   return (
     <section className="card p-5">
-      <div className="flex items-center justify-between">
-        <h2 className="font-bold">Peso e medidas</h2>
-        <button type="button" className="btn btn-ghost !px-3 !py-1.5 text-sm" onClick={onAdd}>
-          + Registar
-        </button>
-      </div>
+      <h2 className="font-bold">Peso e medidas</h2>
       {!last ? (
-        <p className="mt-2 text-sm text-muted">Regista o peso das consultas e pesagens para ver a curva.</p>
+        <p className="mt-2 text-sm text-muted">Regista o peso das consultas e pesagens em ➕ Mais para ver a curva.</p>
       ) : (
         <>
           <p className="mt-2 text-sm">
